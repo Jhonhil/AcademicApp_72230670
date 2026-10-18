@@ -47,7 +47,7 @@ Aplikasi ini dibangun menggunakan arsitektur **Client-Server** terpisah. Aplikas
 ## 📁 Struktur Solusi Proyek
 
 ```text
-AcademicSystem/
+AcademicApp/
 ├── AcademicApi/                         # Proyek Backend ASP.NET Core Web API
 │   ├── Controllers/
 │   │   ├── DosenController.cs           # Endpoint CRUD Dosen & Proteksi Dosen Wali
@@ -170,18 +170,62 @@ Aplikasi secara otomatis melakukan *seeding* data awal pada basis data SQLite sa
 | **PUT** | `/api/mahasiswa/{id}` | Memperbarui mahasiswa & Dosen Wali | `204 No Content` | `400 Bad Request` / `404 Not Found` / `409 Conflict` |
 | **DELETE** | `/api/mahasiswa/{id}` | Menghapus mahasiswa | `204 No Content` | `404 Not Found` |
 
+### 3. Contoh Request dan Response JSON (Sesuai Spesifikasi UTS)
+
+#### a. POST `/api/dosen` (Tambah Dosen)
+* **Request Header:** `Content-Type: application/json`
+```json
+{
+  "nidn": "0512345678",
+  "namaDosen": "Dr. Anita Wijaya",
+  "email": "anita@kampus.ac.id",
+  "prodi": "Sistem Informasi"
+}
+```
+
+#### b. POST `/api/mahasiswa` (Tambah Mahasiswa)
+* **Request Header:** `Content-Type: application/json`
+```json
+{
+  "nim": "72230001",
+  "namaMahasiswa": "Budi Santoso",
+  "email": "budi@student.kampus.ac.id",
+  "angkatan": 2023,
+  "dosenId": 1
+}
+```
+
+#### c. GET `/api/mahasiswa` (Response Daftar Mahasiswa)
+* **Status:** `200 OK`
+```json
+[
+  {
+    "mahasiswaId": 1,
+    "nim": "72230001",
+    "namaMahasiswa": "Budi Santoso",
+    "email": "budi@student.kampus.ac.id",
+    "angkatan": 2023,
+    "dosenId": 1,
+    "namaDosenWali": "Dr. Anita Wijaya"
+  }
+]
+```
+
 ---
 
 ## 🛠️ Prasyarat Sistem & Dependensi
 
-* **IDE:** Visual Studio 2022 / 2026 dengan Workload:
-  * `.NET MAUI Development`
+* **IDE:** Visual Studio 2022 (v17.12+) / Visual Studio 2026 dengan Workload:
+  * `.NET MAUI Development` (Multi-platform App UI)
   * `ASP.NET and web development`
-* **SDK:** `.NET 8.0 SDK` atau lebih baru.
+* **SDK:** `.NET 10.0 SDK` (Target Runtime Solution).
 * **Package NuGet Backend (`AcademicApi`):**
-  * `Microsoft.EntityFrameworkCore.Sqlite`
-  * `Microsoft.EntityFrameworkCore.Tools`
-  * `Swashbuckle.AspNetCore` (Swagger UI)
+  * `Microsoft.EntityFrameworkCore.Sqlite` (v10.0.12)
+  * `Microsoft.EntityFrameworkCore.Tools` (v10.0.12)
+  * `Swashbuckle.AspNetCore` (v10.3.0 - Swagger OpenAPI)
+* **Package NuGet Unit Testing (`AcademicApi.Tests`):**
+  * `xunit` (v2.9.3)
+  * `Microsoft.EntityFrameworkCore.InMemory` (v10.0.12)
 
 ---
 
@@ -308,7 +352,22 @@ dotnet test
 
 ---
 
-## Checklist Sebelum Pengumpulan
+## 📦 Berkas yang Dikumpulkan (Deliverables)
+
+Berdasarkan ketentuan resmi pada lembar tugas UTS (Halaman 7):
+
+| No | Deliverable | Isi Minimum | Status & Keterangan |
+| :-: | :--- | :--- | :--- |
+| **1** | **Source Code** | Solution backend dan frontend, tanpa folder `bin` dan `obj`. | ✅ Lengkap di repositori (`.gitignore` aktif mengecualikan bin/obj). |
+| **2** | **Database** | EF Core migration dan basis data SQLite. | ✅ Folder `AcademicApi/Migrations/` & berkas `academic.db`. |
+| **3** | **README.md** | Prasyarat, connection string, panduan menjalankan, dan data uji. | ✅ Lengkap terdokumentasi pada berkas ini. |
+| **4** | **Dokumentasi PDF/DOCX** | Deskripsi aplikasi, arsitektur, model data, endpoint, screenshot Swagger & screenshot aplikasi. | 📄 Disusun sebagai laporan dokumen pengumpulan tugas. |
+| **5** | **Video Demo** | Durasi 3–5 menit memperlihatkan CRUD dosen, mahasiswa, validasi, & relasi wali. | 🎥 Disiapkan untuk demonstrasi pengujian. |
+| **6** | **Tautan Repositori** | Repositori Git dengan commit yang menunjukkan progres pengerjaan. | ✅ [AcademicApp_72230670 (GitHub)](https://github.com/Jhonhil/AcademicApp_72230670) |
+
+---
+
+## ✅ Checklist Sebelum Pengumpulan
 
 - [x] Backend dapat build dan berjalan tanpa error.
 - [x] Swagger UI menampilkan seluruh endpoint CRUD Dosen dan Mahasiswa.
