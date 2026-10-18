@@ -103,41 +103,50 @@ AcademicSystem/
 ## 🗄️ Model Data, Relasi & Aturan Bisnis
 
 ### 1. Entitas Dosen (`1`)
-* **`DosenId`** (`int`): Primary Key, Identity/Auto Increment.
-* **`Nidn`** (`string`): Wajib, Unik, Maksimal 20 karakter.
-* **`NamaDosen`** (`string`): Wajib, Maksimal 100 karakter.
-* **`Email`** (`string`): Wajib, Format Email Valid, Maksimal 100 karakter.
-* **`Prodi`** (`string`): Wajib, Maksimal 100 karakter.
+| Atribut | Tipe Data | Ketentuan & Validasi |
+| :--- | :---: | :--- |
+| `DosenId` | `int` | Primary Key, Identity/Auto Increment. |
+| `Nidn` | `string` | Wajib diisi, Unik, Maksimal 20 karakter. |
+| `NamaDosen` | `string` | Wajib diisi, Maksimal 100 karakter. |
+| `Email` | `string` | Wajib diisi, Format email valid, Maksimal 100 karakter. |
+| `Prodi` | `string` | Wajib diisi, Maksimal 100 karakter. |
 
 ### 2. Entitas Mahasiswa (`N`)
-* **`MahasiswaId`** (`int`): Primary Key, Identity/Auto Increment.
-* **`Nim`** (`string`): Wajib, Unik, Maksimal 20 karakter.
-* **`NamaMahasiswa`** (`string`): Wajib, Maksimal 100 karakter.
-* **`Email`** (`string`): Wajib, Format Email Valid, Maksimal 100 karakter.
-* **`Angkatan`** (`int`): Wajib, Rentang Nilai `2020` – `2026`.
-* **`DosenId`** (`int`): Foreign Key, Wajib merujuk ke Dosen yang tersedia.
+| Atribut | Tipe Data | Ketentuan & Validasi |
+| :--- | :---: | :--- |
+| `MahasiswaId` | `int` | Primary Key, Identity/Auto Increment. |
+| `Nim` | `string` | Wajib diisi, Unik, Maksimal 20 karakter. |
+| `NamaMahasiswa` | `string` | Wajib diisi, Maksimal 100 karakter. |
+| `Email` | `string` | Wajib diisi, Format email valid, Maksimal 100 karakter. |
+| `Angkatan` | `int` | Wajib diisi, Berada pada rentang tahun `2020` – `2026`. |
+| `DosenId` | `int` | Foreign Key, Wajib merujuk ke Dosen yang tersedia. |
 
-### 3. Aturan Bisnis & Aturan Penghapusan
-* **Pencegahan Penghapusan Dosen Wali:** Data dosen yang masih digunakan sebagai Dosen Wali oleh minimal satu mahasiswa **tidak boleh dihapus**. API mengembalikan respons `409 Conflict` dengan pesan error yang jelas.
-* **Circular Reference Handling:** Endpoint GET Mahasiswa memanfaatkan `MahasiswaReadDto` untuk memuat string `NamaDosenWali` tanpa menyebabkan *infinite loop* JSON.
+### 3. Relasi & Aturan Bisnis (Business Rules)
+* **Relasi One-to-Many:** Satu Dosen dapat membimbing banyak Mahasiswa, sedangkan setiap Mahasiswa hanya memiliki tepat satu Dosen Wali.
+* **Pencegahan Penghapusan Dosen Wali:** Data dosen yang masih tercatat sebagai Dosen Wali oleh minimal satu mahasiswa **tidak boleh dihapus**. Backend Web API akan mengembalikan status `409 Conflict` disertai pesan penolakan yang jelas.
+* **Penanganan Circular Reference:** Endpoint GET Mahasiswa memanfaatkan `MahasiswaReadDto` untuk memuat string `NamaDosenWali` tanpa menimbulkan perulangan objek JSON melingkar (*no infinite loop*).
 
 ---
 
 ## 🧪 Data Uji Bawaan (Seed Data)
 
-Aplikasi secara otomatis melakukan *seeding* data awal pada database SQLite saat Backend API dijalankan pertama kali:
+Aplikasi secara otomatis melakukan *seeding* data awal pada basis data SQLite saat Backend API dijalankan pertama kali:
 
-* **Data Dosen (3 Data):**
-  1. `DosenId: 1` | **NIDN:** `0512345678` | **Nama:** Dr. Anita Wijaya | **Email:** `anita@kampus.ac.id` | **Prodi:** Sistem Informasi
-  2. `DosenId: 2` | **NIDN:** `0587654321` | **Nama:** Budi Raharja, M.Kom. | **Email:** `budi.r@kampus.ac.id` | **Prodi:** Informatika
-  3. `DosenId: 3` | **NIDN:** `0511223344` | **Nama:** Cintya Dewi, Ph.D. | **Email:** `cintya@kampus.ac.id` | **Prodi:** Sistem Informasi
+### 1. Data Dosen (3 Data Awal)
+| No | Dosen ID | NIDN | Nama Dosen | Email | Program Studi |
+| :-: | :-: | :---: | :--- | :--- | :--- |
+| 1 | `1` | `0512345678` | Dr. Anita Wijaya | `anita@kampus.ac.id` | Sistem Informasi |
+| 2 | `2` | `0587654321` | Budi Raharja, M.Kom. | `budi.r@kampus.ac.id` | Informatika |
+| 3 | `3` | `0511223344` | Cintya Dewi, Ph.D. | `cintya@kampus.ac.id` | Sistem Informasi |
 
-* **Data Mahasiswa (5 Data):**
-  1. `MahasiswaId: 1` | **NIM:** `72230001` | **Nama:** Budi Santoso | **Email:** `budi@student.kampus.ac.id` | **Angkatan:** 2023 | **Dosen Wali:** Dr. Anita Wijaya
-  2. `MahasiswaId: 2` | **NIM:** `72230002` | **Nama:** Siti Aminah | **Email:** `siti@student.kampus.ac.id` | **Angkatan:** 2023 | **Dosen Wali:** Dr. Anita Wijaya
-  3. `MahasiswaId: 3` | **NIM:** `72220001` | **Nama:** Andi Wijaya | **Email:** `andi@student.kampus.ac.id` | **Angkatan:** 2022 | **Dosen Wali:** Budi Raharja, M.Kom.
-  4. `MahasiswaId: 4` | **NIM:** `72240001` | **Nama:** Dewi Lestari | **Email:** `dewi@student.kampus.ac.id` | **Angkatan:** 2024 | **Dosen Wali:** Budi Raharja, M.Kom.
-  5. `MahasiswaId: 5` | **NIM:** `72230003` | **Nama:** Eko Prasetyo | **Email:** `eko@student.kampus.ac.id` | **Angkatan:** 2023 | **Dosen Wali:** Cintya Dewi, Ph.D.
+### 2. Data Mahasiswa (5 Data Awal)
+| No | Mahasiswa ID | NIM | Nama Mahasiswa | Email | Angkatan | Dosen Wali (FK) |
+| :-: | :-: | :---: | :--- | :--- | :-: | :--- |
+| 1 | `1` | `72230001` | Budi Santoso | `budi@student.kampus.ac.id` | 2023 | Dr. Anita Wijaya (ID: 1) |
+| 2 | `2` | `72230002` | Siti Aminah | `siti@student.kampus.ac.id` | 2023 | Dr. Anita Wijaya (ID: 1) |
+| 3 | `3` | `72220001` | Andi Wijaya | `andi@student.kampus.ac.id` | 2022 | Budi Raharja, M.Kom. (ID: 2) |
+| 4 | `4` | `72240001` | Dewi Lestari | `dewi@student.kampus.ac.id` | 2024 | Budi Raharja, M.Kom. (ID: 2) |
+| 5 | `5` | `72230003` | Eko Prasetyo | `eko@student.kampus.ac.id` | 2023 | Cintya Dewi, Ph.D. (ID: 3) |
 
 ---
 
