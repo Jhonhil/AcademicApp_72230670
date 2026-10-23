@@ -1,4 +1,4 @@
-﻿@page "/mahasiswa/form"
+@page "/mahasiswa/form"
 @page "/mahasiswa/form/{Id:int}"
 @inject MahasiswaService MahasiswaService
 @inject DosenService DosenService
@@ -114,7 +114,7 @@
 
         if (res.success)
         {
-            Nav.NavigateTo("/mahasiswa");
+            Nav.NavigateTo($"/mahasiswa?msg={Uri.EscapeDataString(res.message)}");
         }
         else
         {

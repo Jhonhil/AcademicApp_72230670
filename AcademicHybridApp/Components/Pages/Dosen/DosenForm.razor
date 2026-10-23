@@ -1,4 +1,4 @@
-﻿@page "/dosen/form"
+@page "/dosen/form"
 @page "/dosen/form/{Id:int}"
 @inject DosenService DosenService
 @inject NavigationManager Nav
@@ -95,7 +95,7 @@
 
         if (res.success)
         {
-            Nav.NavigateTo("/dosen");
+            Nav.NavigateTo($"/dosen?msg={Uri.EscapeDataString(res.message)}");
         }
         else
         {

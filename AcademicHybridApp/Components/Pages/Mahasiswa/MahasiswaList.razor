@@ -14,7 +14,7 @@
 {
     <div class="alert @(isSuccess ? "alert-success" : "alert-danger") alert-dismissible fade show" role="alert">
         @alertMessage
-        <button type="button" class="btn-close" @onclick="() => alertMessage = null"></button>
+        <button type="button" class="btn-close" @onclick="ClearAlert"></button>
     </div>
 }
 
@@ -86,6 +86,9 @@ else
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "msg")]
+    public string? QueryMsg { get; set; }
+
     private List<MahasiswaModel>? mahasiswaList;
     private bool isLoading = true;
     private string? alertMessage;
@@ -96,9 +99,24 @@ else
     private string sortColumn = "Nim";
     private bool isAscending = true;
 
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(QueryMsg))
+        {
+            alertMessage = QueryMsg;
+            isSuccess = true;
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         await LoadData();
+    }
+
+    private void ClearAlert()
+    {
+        alertMessage = null;
+        QueryMsg = null;
     }
 
     private async Task LoadData()
@@ -173,7 +191,7 @@ else
         bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Apakah Anda yakin ingin menghapus data mahasiswa '{item.NamaMahasiswa}' (NIM: {item.Nim})?");
         if (!confirmed) return;
 
-        alertMessage = null;
+        ClearAlert();
         var res = await MahasiswaService.DeleteAsync(item.MahasiswaId);
         isSuccess = res.Success;
         alertMessage = res.Message;

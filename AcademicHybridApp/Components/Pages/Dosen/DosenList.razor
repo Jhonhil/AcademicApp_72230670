@@ -9,7 +9,7 @@
 {
     <div class="alert @(isSuccess ? "alert-success" : "alert-danger") alert-dismissible fade show" role="alert">
         @alertMessage
-        <button type="button" class="btn-close" @onclick="() => alertMessage = null"></button>
+        <button type="button" class="btn-close" @onclick="ClearAlert"></button>
     </div>
 }
 
@@ -61,14 +61,32 @@ else
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "msg")]
+    public string? QueryMsg { get; set; }
+
     private List<DosenModel>? dosenList;
     private bool isLoading = true;
     private string? alertMessage;
     private bool isSuccess;
 
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(QueryMsg))
+        {
+            alertMessage = QueryMsg;
+            isSuccess = true;
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         await LoadData();
+    }
+
+    private void ClearAlert()
+    {
+        alertMessage = null;
+        QueryMsg = null;
     }
 
     private async Task LoadData()
@@ -104,7 +122,7 @@ else
         bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Apakah Anda yakin ingin menghapus data dosen '{item.NamaDosen}' (NIDN: {item.Nidn})?");
         if (!confirmed) return;
 
-        alertMessage = null;
+        ClearAlert();
         var res = await DosenService.DeleteAsync(item.DosenId);
         isSuccess = res.Success;
         alertMessage = res.Message;
