@@ -29,10 +29,22 @@ namespace AcademicHybridApp
                 apiBaseUrl = "http://10.0.2.2:5057/"; // IP localhost khusus emulator Android
             }
 
-            builder.Services.AddScoped(sp => new HttpClient
+            builder.Services.AddScoped(sp =>
             {
-                BaseAddress = new Uri(apiBaseUrl),
-                Timeout = TimeSpan.FromSeconds(10)
+#if ANDROID && DEBUG
+                var handler = new SocketsHttpHandler();
+                return new HttpClient(handler)
+                {
+                    BaseAddress = new Uri(apiBaseUrl),
+                    Timeout = TimeSpan.FromSeconds(10)
+                };
+#else
+                return new HttpClient
+                {
+                    BaseAddress = new Uri(apiBaseUrl),
+                    Timeout = TimeSpan.FromSeconds(10)
+                };
+#endif
             });
 
             // State, Local SQLite, Geolocation
