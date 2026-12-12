@@ -29,9 +29,23 @@ namespace AcademicHybridApp
                 apiBaseUrl = "http://10.0.2.2:5057/"; // IP localhost khusus emulator Android
             }
 
-            builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
+            builder.Services.AddScoped(sp => new HttpClient
+            {
+                BaseAddress = new Uri(apiBaseUrl),
+                Timeout = TimeSpan.FromSeconds(10)
+            });
+
+            // State, Local SQLite, Geolocation
+            builder.Services.AddSingleton<AppStateService>();
+            builder.Services.AddSingleton<LocalDatabaseService>();
+            builder.Services.AddSingleton<GeolocationService>();
+
+            // API & Sync Services
             builder.Services.AddScoped<DosenService>();
             builder.Services.AddScoped<MahasiswaService>();
+            builder.Services.AddScoped<JadwalKonsultasiService>();
+            builder.Services.AddScoped<KonsultasiService>();
+            builder.Services.AddScoped<SyncService>();
 
             return builder.Build();
         }

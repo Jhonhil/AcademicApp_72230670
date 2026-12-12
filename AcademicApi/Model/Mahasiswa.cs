@@ -30,5 +30,8 @@ namespace AcademicApi.Models
 
         [ForeignKey("DosenId")]
         public Dosen? DosenWali { get; set; }
+
+        // Relasi 1-to-N: Mahasiswa dapat mengajukan banyak konsultasi
+        public ICollection<Konsultasi> DaftarKonsultasi { get; set; } = new List<Konsultasi>();
     }
 }

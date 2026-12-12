@@ -1,0 +1,237 @@
+@page "/mahasiswa/konsultasi"
+@inject AppStateService AppState
+@inject KonsultasiService KonsultasiService
+@inject NavigationManager Nav
+@inject IJSRuntime JSRuntime
+
+<div class="container py-2">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h3 class="mb-0">📋 Konsultasi Saya</h3>
+            <small class="text-muted">Riwayat permohonan dan status konsultasi akademik Anda.</small>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary btn-sm" @onclick="LoadDataAsync" disabled="@isLoading">🔄 Refresh</button>
+            <button class="btn btn-success btn-sm" @onclick='() => Nav.NavigateTo("/mahasiswa/jadwal")'>+ Ajukan Baru</button>
+        </div>
+    </div>
+
+    @if (AppState.Session.UserType != "Mahasiswa" || AppState.Session.ActiveMahasiswaId <= 0)
+    {
+        <div class="alert alert-warning">
+            Silakan pilih akun Mahasiswa pada halaman <a href="pilih-pengguna">Pilih Pengguna</a>.
+        </div>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(alertMessage))
+        {
+            <div class="alert @alertCss alert-dismissible fade show">
+                @alertMessage
+                @if (showRetry)
+                {
+                    <button class="btn btn-sm btn-outline-dark ms-2" @onclick="LoadDataAsync">Coba Lagi</button>
+                }
+                <button type="button" class="btn-close" @onclick="ClearAlert"></button>
+            </div>
+        }
+
+        <div class="mb-3 d-flex flex-wrap gap-2">
+            @foreach (var st in statusFilters)
+            {
+                <button class="btn btn-sm @(selectedFilter == st ? "btn-primary" : "btn-outline-primary")"
+                        @onclick="() => selectedFilter = st">
+                    @st
+                </button>
+            }
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="d-flex align-items-center my-4">
+                <strong>Memuat riwayat konsultasi...</strong>
+                <div class="spinner-border ms-auto text-primary" role="status"></div>
+            </div>
+        }
+        else if (!FilteredList.Any())
+        {
+            <div class="alert alert-light border text-center py-4">
+                <p class="text-muted mb-2">
+                    @(hasCacheError
+                        ? "Data offline konsultasi belum tersedia."
+                        : "Belum ada data konsultasi pada kategori ini.")
+                </p>
+                <button class="btn btn-success btn-sm" @onclick='() => Nav.NavigateTo("/mahasiswa/jadwal")'>
+                    Lihat Jadwal Dosen Wali
+                </button>
+            </div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-3">
+                @foreach (var item in FilteredList)
+                {
+                    <div class="card shadow-sm">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                                <div>
+                                    <h5 class="mb-1">@item.Topik</h5>
+                                    <div class="small text-muted">
+                                        📆 @item.Tanggal.ToString("dddd, dd MMM yyyy") • 🕒 @item.RentangJam
+                                    </div>
+                                    <div class="small text-muted">
+                                        👨‍🏫 @item.NamaDosen • 📍 @item.Lokasi
+                                    </div>
+                                </div>
+                                <div class="text-end">
+                                    <span class="badge @UiHelper.GetStatusKonsultasiBadge(item.StatusKonsultasi)">
+                                        @item.StatusKonsultasi
+                                    </span>
+                                    <span class="badge @UiHelper.GetMetodeBadge(item.Metode) ms-1">
+                                        @UiHelper.FormatMetode(item.Metode)
+                                    </span>
+                                    @if (item.WaktuCheckIn.HasValue)
+                                    {
+                                        <div class="small text-success fw-semibold mt-1">✅ Sudah Check-in (@item.WaktuCheckIn.Value.ToString("HH:mm"))</div>
+                                    }
+                                </div>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(item.AlasanPenolakan))
+                            {
+                                <div class="alert alert-danger py-2 px-3 small mt-2 mb-0">
+                                    <strong>Alasan Penolakan:</strong> @item.AlasanPenolakan
+                                </div>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(item.CatatanDosen))
+                            {
+                                <div class="alert alert-success py-2 px-3 small mt-2 mb-0">
+                                    <strong>Catatan Dosen:</strong> @item.CatatanDosen
+                                </div>
+                            }
+                        </div>
+                        <div class="card-footer bg-white d-flex flex-wrap gap-2">
+                            <button class="btn btn-outline-primary btn-sm"
+                                    @onclick='() => Nav.NavigateTo($"/mahasiswa/konsultasi/{item.KonsultasiId}")'>
+                                Detail
+                            </button>
+
+                            @if (item.CanCheckIn)
+                            {
+                                <button class="btn btn-success btn-sm"
+                                        @onclick='() => Nav.NavigateTo($"/mahasiswa/check-in/{item.KonsultasiId}")'>
+                                    📍 Ambil Lokasi & Check-in
+                                </button>
+                            }
+
+                            @if (item.StatusKonsultasi is "Diajukan" or "Disetujui")
+                            {
+                                <button class="btn btn-outline-danger btn-sm ms-auto"
+                                        disabled="@(isCancellingId == item.KonsultasiId || !AppState.IsOnline)"
+                                        @onclick="() => BatalkanAsync(item)">
+                                    @(isCancellingId == item.KonsultasiId ? "Membatalkan..." : "Batalkan")
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "msg")]
+    public string? QueryMsg { get; set; }
+
+    private List<KonsultasiModel> list = new();
+    private readonly string[] statusFilters = ["Semua", "Diajukan", "Disetujui", "Selesai", "Ditolak", "Dibatalkan"];
+    private string selectedFilter = "Semua";
+    private bool isLoading = true;
+    private int? isCancellingId;
+    private string? alertMessage;
+    private string alertCss = "alert-info";
+    private bool showRetry;
+    private bool hasCacheError;
+
+    private IEnumerable<KonsultasiModel> FilteredList =>
+        selectedFilter == "Semua"
+            ? list
+            : list.Where(x => x.StatusKonsultasi == selectedFilter);
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(QueryMsg))
+        {
+            alertMessage = QueryMsg;
+            alertCss = "alert-success";
+            showRetry = false;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AppState.Session.UserType == "Mahasiswa" && AppState.Session.ActiveMahasiswaId > 0)
+        {
+            await LoadDataAsync();
+        }
+        else
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ClearAlert()
+    {
+        alertMessage = null;
+        QueryMsg = null;
+        showRetry = false;
+    }
+
+    private async Task LoadDataAsync()
+    {
+        isLoading = true;
+        showRetry = false;
+        hasCacheError = false;
+
+        var res = await KonsultasiService.GetByMahasiswaAsync(AppState.Session.ActiveMahasiswaId);
+        list = res.Data;
+
+        if (!res.IsSuccess)
+        {
+            hasCacheError = !res.HasCacheData;
+            alertMessage = res.ErrorMessage;
+            alertCss = "alert-danger";
+            showRetry = true;
+        }
+        else if (res.FromCache)
+        {
+            alertMessage = res.ErrorMessage;
+            alertCss = "alert-warning";
+            showRetry = true;
+        }
+
+        isLoading = false;
+    }
+
+    private async Task BatalkanAsync(KonsultasiModel item)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm",
+            $"Apakah Anda yakin ingin membatalkan konsultasi '{item.Topik}' pada {item.Tanggal:dd MMM yyyy}?");
+        if (!confirmed) return;
+
+        isCancellingId = item.KonsultasiId;
+        var res = await KonsultasiService.BatalkanAsync(item.KonsultasiId, mahasiswaId: AppState.Session.ActiveMahasiswaId);
+        isCancellingId = null;
+
+        alertMessage = res.Message;
+        alertCss = res.Success ? "alert-success" : "alert-danger";
+        showRetry = !res.Success;
+
+        if (res.Success)
+        {
+            await LoadDataAsync();
+        }
+    }
+}

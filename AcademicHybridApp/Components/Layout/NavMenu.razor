@@ -1,25 +1,112 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
+﻿@implements IDisposable
+@inject AppStateService AppState
+
+<div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="">Akademik App</a>
+        <a class="navbar-brand" href="">Perwalian Akademik</a>
     </div>
 </div>
 
-<div class="nav-scrollable">
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler')?.click()">
     <nav class="flex-column">
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Beranda
+                🏠 Beranda
             </NavLink>
         </div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="dosen">
-                <span class="bi bi-person-badge-nav-menu" aria-hidden="true"></span> Data Dosen
+            <NavLink class="nav-link" href="pilih-pengguna">
+                👤 Pilih Pengguna
             </NavLink>
         </div>
+
+        @if (AppState.Session.UserType == "Mahasiswa")
+        {
+            <div class="px-3 pt-3 pb-1 text-uppercase small text-white-50 fw-semibold">Mode Mahasiswa</div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="mahasiswa/dashboard">
+                    🎓 Dashboard Mahasiswa
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="mahasiswa/jadwal">
+                    📅 Pilih Jadwal
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="mahasiswa/ajukan">
+                    📝 Ajukan Konsultasi
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="mahasiswa/konsultasi">
+                    📋 Konsultasi Saya
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="mahasiswa/draft">
+                    💾 Draft Offline
+                </NavLink>
+            </div>
+        }
+        else if (AppState.Session.UserType == "Dosen")
+        {
+            <div class="px-3 pt-3 pb-1 text-uppercase small text-white-50 fw-semibold">Mode Dosen Wali</div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="dosen/dashboard">
+                    👨‍🏫 Dashboard Dosen
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="dosen/jadwal">
+                    📅 Jadwal Saya
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="dosen/permohonan">
+                    📩 Permohonan Konsultasi
+                </NavLink>
+            </div>
+        }
+        else
+        {
+            <div class="px-3 pt-3 pb-1 text-uppercase small text-white-50 fw-semibold">Petugas Akademik (UTS)</div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="dosen">
+                    👨‍🏫 Data Dosen
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="mahasiswa">
+                    🎓 Data Mahasiswa
+                </NavLink>
+            </div>
+        }
+
+        <div class="px-3 pt-3 pb-1 text-uppercase small text-white-50 fw-semibold">Offline & Sinkronisasi</div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="mahasiswa">
-                <span class="bi bi-people-fill-nav-menu" aria-hidden="true"></span> Data Mahasiswa
+            <NavLink class="nav-link" href="sinkronisasi">
+                🔄 Sinkronisasi
             </NavLink>
         </div>
     </nav>
 </div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        AppState.OnStateChanged += OnAppStateChanged;
+    }
+
+    private void OnAppStateChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        AppState.OnStateChanged -= OnAppStateChanged;
+    }
+}

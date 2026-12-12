@@ -12,9 +12,15 @@
 
 @if (!string.IsNullOrEmpty(alertMessage))
 {
-    <div class="alert @(isSuccess ? "alert-success" : "alert-danger") alert-dismissible fade show" role="alert">
-        @alertMessage
-        <button type="button" class="btn-close" @onclick="ClearAlert"></button>
+    <div class="alert @(isSuccess ? "alert-success" : "alert-danger") alert-dismissible fade show d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
+        <span>@alertMessage</span>
+        <div class="d-flex align-items-center gap-2">
+            @if (!isSuccess)
+            {
+                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="LoadData" disabled="@isLoading">Coba Lagi</button>
+            }
+            <button type="button" class="btn-close" @onclick="ClearAlert"></button>
+        </div>
     </div>
 }
 
@@ -76,8 +82,10 @@ else
                     <td><span class="badge bg-secondary">@item.Angkatan</span></td>
                     <td><span class="badge bg-info text-dark">@item.NamaDosenWali</span></td>
                     <td>
-                        <button class="btn btn-warning btn-sm me-1" @onclick="() => EditMahasiswa(item.MahasiswaId)">Edit</button>
-                        <button class="btn btn-danger btn-sm" @onclick="() => DeleteMahasiswa(item)">Hapus</button>
+                        <button class="btn btn-warning btn-sm me-1" @onclick="() => EditMahasiswa(item.MahasiswaId)" disabled="@(deletingId == item.MahasiswaId)">Edit</button>
+                        <button class="btn btn-danger btn-sm" @onclick="() => DeleteMahasiswa(item)" disabled="@(deletingId == item.MahasiswaId)">
+                            @(deletingId == item.MahasiswaId ? "Menghapus..." : "Hapus")
+                        </button>
                     </td>
                 </tr>
             }
@@ -91,6 +99,7 @@ else
 
     private List<MahasiswaModel>? mahasiswaList;
     private bool isLoading = true;
+    private int? deletingId;
     private string? alertMessage;
     private bool isSuccess;
 
@@ -188,11 +197,14 @@ else
 
     private async Task DeleteMahasiswa(MahasiswaModel item)
     {
+        if (deletingId.HasValue) return;
         bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Apakah Anda yakin ingin menghapus data mahasiswa '{item.NamaMahasiswa}' (NIM: {item.Nim})?");
         if (!confirmed) return;
 
         ClearAlert();
+        deletingId = item.MahasiswaId;
         var res = await MahasiswaService.DeleteAsync(item.MahasiswaId);
+        deletingId = null;
         isSuccess = res.Success;
         alertMessage = res.Message;
 

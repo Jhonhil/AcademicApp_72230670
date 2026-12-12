@@ -1,0 +1,226 @@
+@page "/mahasiswa/check-in/{KonsultasiId:int}"
+@inject AppStateService AppState
+@inject KonsultasiService KonsultasiService
+@inject GeolocationService GeolocationService
+@inject LocalDatabaseService LocalDb
+@inject SyncService SyncService
+@inject NavigationManager Nav
+
+<div class="container py-2">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3 class="mb-0">📍 Check-in Konsultasi Tatap Muka</h3>
+        <button class="btn btn-outline-secondary btn-sm" @onclick='() => Nav.NavigateTo($"/mahasiswa/konsultasi/{KonsultasiId}")'>
+            &larr; Kembali ke Detail
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(alertMessage))
+    {
+        <div class="alert @alertCss alert-dismissible fade show">
+            @alertMessage
+            <button type="button" class="btn-close" @onclick="() => alertMessage = null"></button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="d-flex align-items-center my-4">
+            <strong>Memuat informasi konsultasi...</strong>
+            <div class="spinner-border ms-auto text-primary" role="status"></div>
+        </div>
+    }
+    else if (konsultasi == null)
+    {
+        <div class="alert alert-danger">
+            Data konsultasi tidak ditemukan.
+            <button class="btn btn-sm btn-outline-danger ms-2" @onclick="LoadKonsultasiAsync">Coba Lagi</button>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm mb-3">
+            <div class="card-body">
+                <h5 class="mb-1">@konsultasi.Topik</h5>
+                <div class="small text-muted mb-2">
+                    👨‍🏫 @konsultasi.NamaDosen • 📆 @konsultasi.Tanggal.ToString("dddd, dd MMM yyyy") • 🕒 @konsultasi.RentangJam
+                </div>
+                <div>
+                    <span class="badge @UiHelper.GetStatusKonsultasiBadge(konsultasi.StatusKonsultasi)">@konsultasi.StatusKonsultasi</span>
+                    <span class="badge @UiHelper.GetMetodeBadge(konsultasi.Metode) ms-1">@UiHelper.FormatMetode(konsultasi.Metode)</span>
+                    <span class="small text-muted ms-2">📍 @konsultasi.Lokasi</span>
+                </div>
+            </div>
+        </div>
+
+        @if (konsultasi.WaktuCheckIn.HasValue)
+        {
+            <div class="alert alert-success">
+                <h5>✅ Check-in Sudah Tercatat</h5>
+                <div><strong>Waktu:</strong> @konsultasi.WaktuCheckIn.Value.ToString("dd MMM yyyy HH:mm:ss")</div>
+                <div><strong>Latitude:</strong> @konsultasi.LatitudeCheckIn?.ToString("F6")</div>
+                <div><strong>Longitude:</strong> @konsultasi.LongitudeCheckIn?.ToString("F6")</div>
+                @if (konsultasi.AkurasiLokasi.HasValue)
+                {
+                    <div><strong>Akurasi:</strong> ±@konsultasi.AkurasiLokasi.Value.ToString("F1") meter</div>
+                }
+            </div>
+        }
+        else if (hasPendingOffline)
+        {
+            <div class="alert alert-warning">
+                <h5>⏳ Check-in Menunggu Sinkronisasi</h5>
+                <p class="mb-2">Koordinat check-in untuk konsultasi ini sudah tersimpan di antrean offline lokal.</p>
+                <button class="btn btn-primary btn-sm" @onclick='() => Nav.NavigateTo("/sinkronisasi")'>
+                    Buka Halaman Sinkronisasi
+                </button>
+            </div>
+        }
+        else if (!konsultasi.CanCheckIn)
+        {
+            <div class="alert alert-warning">
+                Check-in hanya tersedia untuk konsultasi berstatus <strong>Disetujui</strong>, metode <strong>Tatap Muka</strong>, dan belum pernah check-in.
+            </div>
+        }
+        else
+        {
+            <div class="card shadow-sm border-success">
+                <div class="card-body">
+                    <h5 class="card-title">Ambil Koordinat Perangkat</h5>
+                    <p class="small text-muted">
+                        Tekan tombol di bawah untuk meminta izin lokasi dan mengambil koordinat GPS aktual melalui <code>Geolocation.Default.GetLocationAsync</code>.
+                        Check-in hanya berlaku pada hari konsultasi (30 menit sebelum hingga 60 menit sesudah jam mulai).
+                    </p>
+
+                    @if (!AppState.IsOnline)
+                    {
+                        <div class="alert alert-warning small">
+                            🔴 <strong>Mode Offline terdeteksi.</strong> Koordinat yang berhasil diperoleh dari GPS akan disimpan otomatis ke antrean <strong>Pending Sync</strong> di SQLite lokal.
+                        </div>
+                    }
+
+                    <button class="btn btn-success btn-lg w-100 mb-3"
+                            @onclick="AmbilLokasiDanCheckInAsync"
+                            disabled="@isProcessing">
+                        @if (isProcessing)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                            <span>@processingText</span>
+                        }
+                        else
+                        {
+                            <span>📍 Ambil Lokasi & Check-in</span>
+                        }
+                    </button>
+
+                    @if (capturedLocation != null)
+                    {
+                        <div class="border rounded p-3 bg-light">
+                            <h6 class="text-primary mb-2">Hasil Pengambilan Lokasi Terakhir</h6>
+                            <div class="row g-2 small">
+                                <div class="col-6"><strong>Latitude:</strong> @capturedLocation.Latitude.ToString("F6")</div>
+                                <div class="col-6"><strong>Longitude:</strong> @capturedLocation.Longitude.ToString("F6")</div>
+                                <div class="col-6"><strong>Akurasi:</strong> @(capturedLocation.Accuracy.HasValue ? $"±{capturedLocation.Accuracy.Value:F1} m" : "Tidak tersedia")</div>
+                                <div class="col-6"><strong>Waktu:</strong> @capturedLocation.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm:ss")</div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int KonsultasiId { get; set; }
+
+    private KonsultasiModel? konsultasi;
+    private GeolocationResult? capturedLocation;
+    private bool isLoading = true;
+    private bool isProcessing;
+    private string processingText = "Memproses...";
+    private bool hasPendingOffline;
+    private string? alertMessage;
+    private string alertCss = "alert-info";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadKonsultasiAsync();
+    }
+
+    private async Task LoadKonsultasiAsync()
+    {
+        isLoading = true;
+        var res = await KonsultasiService.GetByIdAsync(KonsultasiId);
+        konsultasi = res.Data;
+        hasPendingOffline = await LocalDb.HasPendingCheckInAsync(KonsultasiId);
+
+        if (!res.IsSuccess && konsultasi == null)
+        {
+            alertMessage = res.ErrorMessage;
+            alertCss = "alert-danger";
+        }
+        else if (res.FromCache)
+        {
+            alertMessage = res.ErrorMessage;
+            alertCss = "alert-warning";
+        }
+
+        isLoading = false;
+    }
+
+    private async Task AmbilLokasiDanCheckInAsync()
+    {
+        if (isProcessing || konsultasi == null) return;
+
+        isProcessing = true;
+        alertMessage = null;
+        processingText = "Meminta izin & mengambil koordinat GPS...";
+        StateHasChanged();
+
+        var geo = await GeolocationService.GetCurrentLocationAsync();
+        if (!geo.Success)
+        {
+            isProcessing = false;
+            alertMessage = geo.Message;
+            alertCss = "alert-danger";
+            return;
+        }
+
+        capturedLocation = geo;
+        processingText = "Mengirim data check-in ke server...";
+        StateHasChanged();
+
+        var payload = new KonsultasiCheckInRequest
+        {
+            WaktuCheckIn = geo.Timestamp,
+            Latitude = geo.Latitude,
+            Longitude = geo.Longitude,
+            AkurasiLokasi = geo.Accuracy
+        };
+
+        var apiRes = await KonsultasiService.CheckInAsync(KonsultasiId, payload);
+        isProcessing = false;
+
+        if (apiRes.Success)
+        {
+            konsultasi = apiRes.Updated ?? konsultasi;
+            alertMessage = apiRes.Message;
+            alertCss = "alert-success";
+        }
+        else if (apiRes.IsNetworkFailure)
+        {
+            // Skenario T23: Check-in gagal dikirim karena offline -> simpan ke antrean pending
+            var qRes = await SyncService.QueueCheckInAsync(KonsultasiId, payload);
+            hasPendingOffline = true;
+            alertMessage = $"{apiRes.Message} {qRes.Message}";
+            alertCss = "alert-warning";
+        }
+        else
+        {
+            // Skenario T20 / T26: Error validasi dari backend ditampilkan secara ramah
+            alertMessage = apiRes.Message;
+            alertCss = "alert-danger";
+        }
+    }
+}

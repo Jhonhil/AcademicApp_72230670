@@ -1,0 +1,222 @@
+@page "/pilih-pengguna"
+@inject AppStateService AppState
+@inject DosenService DosenService
+@inject MahasiswaService MahasiswaService
+@inject NavigationManager Nav
+
+<div class="container py-2">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h3 class="mb-1">👤 Pilih Pengguna (Mode Demo)</h3>
+            <p class="text-muted mb-0">Pilih peran aktif untuk mengakses fitur Petugas Akademik, Mahasiswa, atau Dosen Wali.</p>
+        </div>
+        <span class="badge @(AppState.IsOnline ? "bg-success" : "bg-danger") fs-6">
+            @(AppState.IsOnline ? "🟢 Online" : "🔴 Offline")
+        </span>
+    </div>
+
+    @if (!string.IsNullOrEmpty(infoMessage))
+    {
+        <div class="alert @(isError ? "alert-danger" : "alert-warning") alert-dismissible fade show">
+            @infoMessage
+            @if (isError)
+            {
+                <button class="btn btn-sm btn-outline-danger ms-2" @onclick="LoadUsersAsync">Coba Lagi</button>
+            }
+            <button type="button" class="btn-close" @onclick="() => infoMessage = null"></button>
+        </div>
+    }
+
+    <div class="card border-primary mb-4 shadow-sm">
+        <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <small class="text-muted text-uppercase fw-semibold">Pengguna Aktif Saat Ini</small>
+                <h5 class="mb-0 text-primary">@AppState.Session.DisplayName <span class="badge bg-primary ms-1">@AppState.Session.UserType</span></h5>
+                <small class="text-muted">@AppState.Session.Subtitle</small>
+                @if (AppState.Session.UserType == "Mahasiswa")
+                {
+                    <div class="small text-success mt-1">Dosen Wali: <strong>@AppState.Session.MahasiswaDosenWaliNama</strong></div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="d-flex align-items-center my-4">
+            <strong class="text-primary">Memuat daftar pengguna...</strong>
+            <div class="spinner-border ms-auto text-primary" role="status"></div>
+        </div>
+    }
+    else
+    {
+        <div class="row g-3">
+            <!-- Mode Petugas Akademik -->
+            <div class="col-lg-4">
+                <div class="card h-100 shadow-sm @(AppState.Session.UserType == "Admin" ? "border-dark border-2" : "")">
+                    <div class="card-header bg-dark text-white fw-bold">
+                        🏛️ Petugas Akademik
+                    </div>
+                    <div class="card-body d-flex flex-column">
+                        <p class="small text-muted">
+                            Mengelola CRUD data master Dosen dan Mahasiswa (fitur milestone UTS) serta memantau statistik keseluruhan.
+                        </p>
+                        <div class="mt-auto">
+                            <button class="btn btn-dark w-100" @onclick="SelectAdmin">
+                                Masuk sebagai Petugas Akademik
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mode Mahasiswa -->
+            <div class="col-lg-4">
+                <div class="card h-100 shadow-sm @(AppState.Session.UserType == "Mahasiswa" ? "border-success border-2" : "")">
+                    <div class="card-header bg-success text-white fw-bold">
+                        🎓 Mode Mahasiswa
+                    </div>
+                    <div class="card-body d-flex flex-column">
+                        <p class="small text-muted">
+                            Melihat jadwal dosen wali, mengajukan konsultasi, check-in lokasi, menyimpan draft offline, dan sinkronisasi.
+                        </p>
+                        @if (mahasiswaList.Any())
+                        {
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Pilih Akun Mahasiswa</label>
+                                <select class="form-select" @bind="selectedMahasiswaId">
+                                    @foreach (var m in mahasiswaList)
+                                    {
+                                        <option value="@m.MahasiswaId">@m.NamaMahasiswa (@m.Nim) - Wali: @m.NamaDosenWali</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="mt-auto">
+                                <button class="btn btn-success w-100" @onclick="SelectMahasiswa">
+                                    Masuk sebagai Mahasiswa
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-warning small mb-0">
+                                Daftar mahasiswa belum tersedia. Hubungkan ke API lalu klik Coba Lagi.
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mode Dosen -->
+            <div class="col-lg-4">
+                <div class="card h-100 shadow-sm @(AppState.Session.UserType == "Dosen" ? "border-primary border-2" : "")">
+                    <div class="card-header bg-primary text-white fw-bold">
+                        👨‍🏫 Mode Dosen Wali
+                    </div>
+                    <div class="card-body d-flex flex-column">
+                        <p class="small text-muted">
+                            Membuat & mengelola jadwal konsultasi, menyetujui/menolak permohonan bimbingan, serta mencatat hasil perwalian.
+                        </p>
+                        @if (dosenList.Any())
+                        {
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Pilih Akun Dosen</label>
+                                <select class="form-select" @bind="selectedDosenId">
+                                    @foreach (var d in dosenList)
+                                    {
+                                        <option value="@d.DosenId">@d.NamaDosen (@d.Prodi)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="mt-auto">
+                                <button class="btn btn-primary w-100" @onclick="SelectDosen">
+                                    Masuk sebagai Dosen
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-warning small mb-0">
+                                Daftar dosen belum tersedia. Hubungkan ke API lalu klik Coba Lagi.
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<DosenModel> dosenList = new();
+    private List<MahasiswaModel> mahasiswaList = new();
+    private int selectedDosenId;
+    private int selectedMahasiswaId;
+    private bool isLoading = true;
+    private string? infoMessage;
+    private bool isError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsersAsync();
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        isLoading = true;
+        infoMessage = null;
+        isError = false;
+
+        var dRes = await DosenService.GetAllWithCacheAsync();
+        var mRes = await MahasiswaService.GetAllWithCacheAsync();
+
+        dosenList = dRes.Data;
+        mahasiswaList = mRes.Data;
+
+        if (dRes.FromCache || mRes.FromCache)
+        {
+            infoMessage = dRes.HasCacheData || mRes.HasCacheData
+                ? "Menampilkan daftar pengguna dari cache lokal. Data mungkin bukan versi terbaru."
+                : "Tidak dapat memuat daftar pengguna dari API dan data cache belum tersedia.";
+            isError = !(dRes.HasCacheData || mRes.HasCacheData);
+        }
+
+        if (dosenList.Any())
+        {
+            selectedDosenId = AppState.Session.ActiveDosenId > 0 && dosenList.Any(x => x.DosenId == AppState.Session.ActiveDosenId)
+                ? AppState.Session.ActiveDosenId
+                : dosenList[0].DosenId;
+        }
+
+        if (mahasiswaList.Any())
+        {
+            selectedMahasiswaId = AppState.Session.ActiveMahasiswaId > 0 && mahasiswaList.Any(x => x.MahasiswaId == AppState.Session.ActiveMahasiswaId)
+                ? AppState.Session.ActiveMahasiswaId
+                : mahasiswaList[0].MahasiswaId;
+        }
+
+        isLoading = false;
+    }
+
+    private void SelectAdmin()
+    {
+        AppState.SetAdminMode();
+        Nav.NavigateTo("/");
+    }
+
+    private void SelectMahasiswa()
+    {
+        var mhs = mahasiswaList.FirstOrDefault(x => x.MahasiswaId == selectedMahasiswaId);
+        if (mhs == null) return;
+        AppState.SetMahasiswaMode(mhs);
+        Nav.NavigateTo("/mahasiswa/dashboard");
+    }
+
+    private void SelectDosen()
+    {
+        var dosen = dosenList.FirstOrDefault(x => x.DosenId == selectedDosenId);
+        if (dosen == null) return;
+        AppState.SetDosenMode(dosen);
+        Nav.NavigateTo("/dosen/dashboard");
+    }
+}

@@ -128,10 +128,17 @@ namespace AcademicApi.Controllers
         [HttpDelete("{id}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<IActionResult> Delete(int id)
         {
             var m = await _context.Mahasiswas.FindAsync(id);
             if (m == null) return NotFound(new { message = $"Mahasiswa dengan ID {id} tidak ditemukan." });
+
+            bool memilikiKonsultasi = await _context.Konsultasis.AnyAsync(k => k.MahasiswaId == id);
+            if (memilikiKonsultasi)
+            {
+                return Conflict(new { message = "Gagal menghapus! Mahasiswa ini sudah memiliki riwayat konsultasi perwalian." });
+            }
 
             _context.Mahasiswas.Remove(m);
             await _context.SaveChangesAsync();

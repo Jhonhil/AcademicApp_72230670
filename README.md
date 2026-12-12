@@ -1,6 +1,7 @@
-# 🎓 Sistem Informasi Akademik Sederhana
-> **Tugas Pengganti UTS — Pemrograman Mobile (2026)**  
-> Implementasi Aplikasi Client-Server Berbasis Blazor Hybrid (.NET MAUI) dan ASP.NET Core Web API dengan Entity Framework Core & SQLite.
+# 🎓 Sistem Perwalian & Informasi Akademik Mobile
+> **Project Akhir Semester (UAS) — Pemrograman Mobile (2026)**  
+> Kelanjutan dari Project Pengganti UTS *Sistem Informasi Akademik Sederhana*.  
+> Implementasi Aplikasi Client-Server Berbasis **.NET MAUI Blazor Hybrid**, **ASP.NET Core Web API**, **Entity Framework Core**, **Geolocation**, dan **Offline Storage (SQLite Lokal + Preferences)**.
 
 ---
 
@@ -8,38 +9,48 @@
 
 * **Nama Mahasiswa:** Yohanes Hilapok
 * **NIM:** 72230670
+* **Program Studi:** Sistem Informasi
 * **Mata Kuliah:** Pemrograman Mobile
 * **Tautan Repositori Git:** [https://github.com/Jhonhil/AcademicApp_72230670](https://github.com/Jhonhil/AcademicApp_72230670)
 
 ---
 
-## 🏛️ Arsitektur Aplikasi & Gambaran Umum
+## 🏛️ Gambaran Umum & Arsitektur Aplikasi
 
-Aplikasi ini dibangun menggunakan arsitektur **Client-Server** terpisah. Aplikasi Klien ( Blazor Hybrid / .NET MAUI) **tidak mengakses database secara langsung**, melainkan mengonsumsi layanan **ASP.NET Core Web API** melalui protokol **HTTP JSON**. Backend bertanggung jawab atas validasi, operasi CRUD, serta interaksi dengan SQLite menggunakan Entity Framework Core.
+Project Akhir Semester ini merupakan pengembangan langsung pada solution `AcademicApp` dari milestone UTS dengan tetap mempertahankan seluruh fitur CRUD **Dosen** dan **Mahasiswa** (`T01–T09`). Modul lanjutan yang ditambahkan meliputi:
+1. **Mode Demo / Pilih Pengguna** (`Petugas Akademik`, `Mahasiswa`, dan `Dosen Wali`) tersimpan permanen melalui `Preferences.Default`.
+2. **Modul Jadwal Konsultasi** bagi Dosen Wali (buat, ubah, hapus, dan slot tersedia).
+3. **Modul Konsultasi Perwalian** bagi Mahasiswa dan Dosen (pengajuan, persetujuan, penolakan dengan alasan, pembatalan, serta pencatatan hasil konsultasi).
+4. **Geolocation Check-in** menggunakan `.NET MAUI Essentials` (`Geolocation.Default.GetLocationAsync` & `Permissions.LocationWhenInUse`) untuk sesi tatap muka yang disetujui.
+5. **Offline Storage & Sinkronisasi (Bonus):** SQLite lokal (`academic_local.db`) untuk cache jadwal/konsultasi, draft pengajuan offline, dan antrean sinkronisasi (`SyncQueue`) untuk pending check-in & draft.
+
+Aplikasi **Blazor Hybrid tidak mengakses database server secara langsung**; seluruh pertukaran data utama tetap melalui REST API.
 
 ```text
-+-------------------------------------------------------------+
-|         Blazor Hybrid (.NET MAUI) - Klien                   |
-|  - UI / Razor Components                                    |
-|  - Navigasi & Form Validasi                                 |
-|  - DosenService & MahasiswaService (HttpClient)             |
-+-------------------------------------------------------------+
-                              │
-                    HTTP/JSON │ (REST API)
-                              ▼
-+-------------------------------------------------------------+
-|         ASP.NET Core Web API - Backend                      |
-|  - DosenController & MahasiswaController                    |
-|  - Validasi Bisnis, Aturan Penghapusan, Status HTTP         |
-|  - DTOs / LINQ Projection (Pencegahan Circular Reference)   |
-+-------------------------------------------------------------+
-                              │
-                      EF Core │ (ORM / LINQ)
-                              ▼
-+-------------------------------------------------------------+
-|         SQLite Database (academic.db)                       |
-|  - Tabel Dosen & Tabel Mahasiswa                            |
-+-------------------------------------------------------------+
++-----------------------------------------------------------------------+
+|              Blazor Hybrid (.NET MAUI) - Aplikasi Mobile              |
+|  - Mode Demo: Petugas Akademik | Mahasiswa | Dosen Wali               |
+|  - UI Razor Components (Dashboard, Jadwal, Konsultasi, Check-in)      |
+|  - MAUI Essentials: Geolocation, Permissions, Connectivity, Prefs     |
+|  - SQLite Lokal (academic_local.db): Cache, Draft, & SyncQueue        |
++-----------------------------------------------------------------------+
+                                  │
+                        HTTP/JSON │ (REST API)
+                                  ▼
++-----------------------------------------------------------------------+
+|              ASP.NET Core Web API - Backend (Port 5057)               |
+|  - DosenController & MahasiswaController (UTS)                        |
+|  - JadwalKonsultasiController & KonsultasiController (UAS)            |
+|  - Validasi Bisnis, Aturan Dosen Wali, Status Transition, Check-in    |
+|  - DTOs & LINQ Projection (Mencegah Circular Reference JSON)          |
++-----------------------------------------------------------------------+
+                                  │
+                          EF Core │ (Code-First Migrations)
+                                  ▼
++-----------------------------------------------------------------------+
+|                SQLite Database Server (academic.db)                   |
+|  - Dosens, Mahasiswas, JadwalKonsultasis, Konsultasis                 |
++-----------------------------------------------------------------------+
 ```
 
 ---
@@ -48,336 +59,247 @@ Aplikasi ini dibangun menggunakan arsitektur **Client-Server** terpisah. Aplikas
 
 ```text
 AcademicApp/
-├── AcademicApi/                         # Proyek Backend ASP.NET Core Web API
+├── AcademicApi/                                  # Backend ASP.NET Core Web API (.NET 10)
 │   ├── Controllers/
-│   │   ├── DosenController.cs           # Endpoint CRUD Dosen & Proteksi Dosen Wali
-│   │   └── MahasiswaController.cs       # Endpoint CRUD Mahasiswa & Join Dosen Wali
+│   │   ├── DosenController.cs                    # CRUD Dosen & Proteksi Hapus Wali/Jadwal
+│   │   ├── MahasiswaController.cs                # CRUD Mahasiswa & Join Dosen Wali
+│   │   ├── JadwalKonsultasiController.cs         # Endpoint Jadwal Konsultasi (6.1)
+│   │   └── KonsultasiController.cs               # Endpoint Konsultasi & Check-in (6.2)
 │   ├── Data/
-│   │   ├── AcademicDbContext.cs        # EF Core DbContext, Index Unik, & Seed Data
-│   │   ├── academic.db                  # Database File SQLite
-│   │   ├── academic.db-shm
-│   │   └── academic.db-wal
+│   │   └── AcademicDbContext.cs                  # DbContext, FK Restrict, Unique Constraints, Seed
 │   ├── DTOs/
-│   │   ├── DosenDtos.cs                 # DosenReadDto, DosenCreateUpdateDto
-│   │   └── MahasiswaDtos.cs             # MahasiswaReadDto, MahasiswaCreateUpdateDto
-│   ├── Migrations/                      # EF Core Code-First Migrations
+│   │   ├── DosenDtos.cs
+│   │   ├── MahasiswaDtos.cs
+│   │   ├── JadwalKonsultasiDtos.cs
+│   │   └── KonsultasiDtos.cs
+│   ├── Migrations/
+│   │   ├── 20261017053453_InitialCreate.cs       # Migration UTS (dipertahankan)
+│   │   └── 20261212173343_AddPerwalianKonsultasi.cs # Migration UAS (Jadwal & Konsultasi)
 │   ├── Model/
-│   │   ├── Dosen.cs                     # Entitas Dosen
-│   │   └── Mahasiswa.cs                 # Entitas Mahasiswa
-│   ├── Properties/
-│   │   └── launchSettings.json          # Konfigurasi Port HTTP (5057)
-│   ├── appsettings.json                 # Connection String SQLite
-│   └── Program.cs                       # Registrasi Service, CORS, EF Core, & Swagger
+│   │   ├── Dosen.cs
+│   │   ├── Mahasiswa.cs
+│   │   ├── JadwalKonsultasi.cs
+│   │   └── Konsultasi.cs
+│   ├── academic.db                               # Database SQLite Server
+│   └── Program.cs                                # DI, CORS, Auto-Migrate, Seed Jadwal, Swagger
 │
-├── AcademicApi.Tests/                   # Proyek Unit Testing (xUnit)
-│   ├── DosenControllerTests.cs          # Test CRUD Dosen, Unique NIDN, & Conflict Wali
-│   └── MahasiswaControllerTests.cs      # Test CRUD Mahasiswa, Unique NIM, FK Dosen Wali
+├── AcademicApi.Tests/                            # Unit Testing xUnit + EF InMemory (22 Tests)
+│   ├── DosenControllerTests.cs                   # Regression Tests UTS (Dosen)
+│   ├── MahasiswaControllerTests.cs               # Regression Tests UTS (Mahasiswa)
+│   ├── JadwalKonsultasiControllerTests.cs        # Tests T10, T11, T12, Past Date, Delete Conflict
+│   └── KonsultasiControllerTests.cs              # Tests T13–T17, T20, Aturan Wali, Validasi Lokasi
 │
-├── AcademicHybridApp/                   # Proyek Frontend .NET MAUI Blazor Hybrid
+├── AcademicHybridApp/                            # Frontend .NET MAUI Blazor Hybrid
 │   ├── Components/
 │   │   ├── Layout/
-│   │   │   ├── MainLayout.razor         # Layout Utama & Container Body
-│   │   │   └── NavMenu.razor            # Menu Navigasi Beranda, Dosen, Mahasiswa
-│   │   ├── Pages/
-│   │   │   ├── Home.razor               # Dashboard / Halaman Utama
-│   │   │   ├── Dosen/
-│   │   │   │   ├── DosenList.razor      # Tabel Daftar Dosen & Aksi Hapus/Edit
-│   │   │   │   └── DosenForm.razor      # Form Tambah/Edit Dosen + Validasi
-│   │   │   └── Mahasiswa/
-│   │   │       ├── MahasiswaList.razor  # Tabel Daftar Mahasiswa + Nama Dosen Wali
-│   │   │       └── MahasiswaForm.razor  # Form Tambah/Edit + Dropdown Dosen API
-│   │   └── _Imports.razor               # Global Using Directives (Models & Services)
+│   │   │   ├── MainLayout.razor                  # Indikator Online/Offline, Sync Time, Peran Aktif
+│   │   │   └── NavMenu.razor                     # Navigasi Dinamis (Admin / Mahasiswa / Dosen)
+│   │   └── Pages/
+│   │       ├── Home.razor                        # Beranda & Statistik Dashboard
+│   │       ├── PilihPengguna.razor               # Mode Demo (Petugas / Mahasiswa / Dosen)
+│   │       ├── Dosen/                            # CRUD Dosen (UTS)
+│   │       ├── Mahasiswa/                        # CRUD Mahasiswa (UTS)
+│   │       └── Perwalian/
+│   │           ├── DashboardMahasiswa.razor      # Dashboard Mahasiswa (9.1)
+│   │           ├── PilihJadwal.razor             # Jadwal Tersedia Dosen Wali (9.1)
+│   │           ├── AjukanKonsultasi.razor        # Form Pengajuan + Simpan Draft Offline (9.1)
+│   │           ├── KonsultasiSaya.razor          # Riwayat & Filter Status Konsultasi (9.1)
+│   │           ├── DetailKonsultasi.razor        # Detail, Edit Topik, Alasan, Catatan (9.1)
+│   │           ├── CheckInKonsultasi.razor       # Geolocation Check-in + Queue Offline (9.1)
+│   │           ├── DraftOffline.razor            # Kelola Draft SQLite Lokal (9.1)
+│   │           ├── Sinkronisasi.razor            # Antrean Pending Sync & Mode Offline (9.1)
+│   │           ├── DashboardDosen.razor          # Dashboard Dosen Wali (9.2)
+│   │           ├── JadwalSaya.razor              # Daftar & Hapus Jadwal Dosen (9.2)
+│   │           ├── JadwalForm.razor              # Tambah & Edit Jadwal Dosen (9.2)
+│   │           ├── PermohonanKonsultasi.razor    # Daftar Permohonan Mahasiswa (9.2)
+│   │           ├── DetailPermohonan.razor        # Setujui / Tolak dengan Alasan (9.2)
+│   │           └── HasilKonsultasi.razor         # Catatan Dosen & Selesaikan Sesi (9.2)
 │   ├── Model/
-│   │   ├── DosenModel.cs                # Model Form & Validation Dosen
-│   │   └── MahasiswaModel.cs            # Model Form & Validation Mahasiswa
+│   │   ├── DosenModel.cs
+│   │   ├── MahasiswaModel.cs
+│   │   ├── JadwalKonsultasiModel.cs
+│   │   ├── KonsultasiModel.cs
+│   │   └── OfflineModels.cs
 │   ├── Services/
-│   │   ├── DosenService.cs              # HttpClient Handler Modul Dosen
-│   │   └── MahasiswaService.cs          # HttpClient Handler Modul Mahasiswa
-│   └── MauiProgram.cs                   # Registrasi HttpClient BaseAddress (Port 5057)
+│   │   ├── ApiErrorHelper.cs                     # Parser Pesan Error Validasi API Ramah
+│   │   ├── AppStateService.cs                    # Session Preferences & Status Konektivitas
+│   │   ├── LocalDatabaseService.cs               # SQLite Lokal (Cache, Draft, SyncQueue)
+│   │   ├── GeolocationService.cs                 # MAUI Permissions & Geolocation.Default
+│   │   ├── DosenService.cs
+│   │   ├── MahasiswaService.cs
+│   │   ├── JadwalKonsultasiService.cs
+│   │   ├── KonsultasiService.cs
+│   │   ├── SyncService.cs                        # Sinkronisasi Pending Check-in & Draft
+│   │   └── UiHelper.cs                           # Helper Badge Status
+│   ├── Platforms/
+│   │   ├── Android/AndroidManifest.xml           # Permission Lokasi & Cleartext Traffic
+│   │   ├── Windows/Package.appxmanifest          # DeviceCapability location
+│   │   └── iOS/Info.plist                        # NSLocationWhenInUseUsageDescription
+│   └── MauiProgram.cs                            # Registrasi HttpClient & Services
 │
-└── AcademicApp.slnx                     # Solution File
+└── AcademicApp.slnx
 ```
 
 ---
 
-## 🗄️ Model Data, Relasi & Aturan Bisnis
+## 🗄️ Relasi Data & Aturan Bisnis
 
-### 1. Entitas Dosen (`1`)
-| Atribut | Tipe Data | Ketentuan & Validasi |
-| :--- | :---: | :--- |
-| `DosenId` | `int` | Primary Key, Identity/Auto Increment. |
-| `Nidn` | `string` | Wajib diisi, Unik, Maksimal 20 karakter. |
-| `NamaDosen` | `string` | Wajib diisi, Maksimal 100 karakter. |
-| `Email` | `string` | Wajib diisi, Format email valid, Maksimal 100 karakter. |
-| `Prodi` | `string` | Wajib diisi, Maksimal 100 karakter. |
+```text
+Dosen (1) ---------------- (N) JadwalKonsultasi
+Dosen (1) ---------------- (N) Mahasiswa
+JadwalKonsultasi (1) ----- (0..1) Konsultasi aktif (unique index: MahasiswaId + JadwalKonsultasiId)
+Mahasiswa (1) ------------ (N) Konsultasi
+```
 
-### 2. Entitas Mahasiswa (`N`)
-| Atribut | Tipe Data | Ketentuan & Validasi |
-| :--- | :---: | :--- |
-| `MahasiswaId` | `int` | Primary Key, Identity/Auto Increment. |
-| `Nim` | `string` | Wajib diisi, Unik, Maksimal 20 karakter. |
-| `NamaMahasiswa` | `string` | Wajib diisi, Maksimal 100 karakter. |
-| `Email` | `string` | Wajib diisi, Format email valid, Maksimal 100 karakter. |
-| `Angkatan` | `int` | Wajib diisi, Berada pada rentang tahun `2020` – `2026`. |
-| `DosenId` | `int` | Foreign Key, Wajib merujuk ke Dosen yang tersedia. |
-
-### 3. Relasi & Aturan Bisnis (Business Rules)
-* **Relasi One-to-Many:** Satu Dosen dapat membimbing banyak Mahasiswa, sedangkan setiap Mahasiswa hanya memiliki tepat satu Dosen Wali.
-* **Pencegahan Penghapusan Dosen Wali:** Data dosen yang masih tercatat sebagai Dosen Wali oleh minimal satu mahasiswa **tidak boleh dihapus**. Backend Web API akan mengembalikan status `409 Conflict` disertai pesan penolakan yang jelas.
-* **Penanganan Circular Reference:** Endpoint GET Mahasiswa memanfaatkan `MahasiswaReadDto` untuk memuat string `NamaDosenWali` tanpa menimbulkan perulangan objek JSON melingkar (*no infinite loop*).
-
----
-
-## 🧪 Data Uji Bawaan (Seed Data)
-
-Aplikasi secara otomatis melakukan *seeding* data awal pada basis data SQLite saat Backend API dijalankan pertama kali:
-
-### 1. Data Dosen (3 Data Awal)
-| No | Dosen ID | NIDN | Nama Dosen | Email | Program Studi |
-| :-: | :-: | :---: | :--- | :--- | :--- |
-| 1 | `1` | `0512345678` | Dr. Anita Wijaya | `anita@kampus.ac.id` | Sistem Informasi |
-| 2 | `2` | `0587654321` | Budi Raharja, M.Kom. | `budi.r@kampus.ac.id` | Informatika |
-| 3 | `3` | `0511223344` | Cintya Dewi, Ph.D. | `cintya@kampus.ac.id` | Sistem Informasi |
-
-### 2. Data Mahasiswa (5 Data Awal)
-| No | Mahasiswa ID | NIM | Nama Mahasiswa | Email | Angkatan | Dosen Wali (FK) |
-| :-: | :-: | :---: | :--- | :--- | :-: | :--- |
-| 1 | `1` | `72230001` | Budi Santoso | `budi@student.kampus.ac.id` | 2023 | Dr. Anita Wijaya (ID: 1) |
-| 2 | `2` | `72230002` | Siti Aminah | `siti@student.kampus.ac.id` | 2023 | Dr. Anita Wijaya (ID: 1) |
-| 3 | `3` | `72220001` | Andi Wijaya | `andi@student.kampus.ac.id` | 2022 | Budi Raharja, M.Kom. (ID: 2) |
-| 4 | `4` | `72240001` | Dewi Lestari | `dewi@student.kampus.ac.id` | 2024 | Budi Raharja, M.Kom. (ID: 2) |
-| 5 | `5` | `72230003` | Eko Prasetyo | `eko@student.kampus.ac.id` | 2023 | Cintya Dewi, Ph.D. (ID: 3) |
+### Aturan Bisnis Utama
+1. **Jadwal Konsultasi:**
+   * Tanggal tidak boleh di masa lampau; jam selesai harus lebih besar dari jam mulai (`400 Bad Request`).
+   * Metode harus `TatapMuka` atau `Online`.
+   * Status jadwal: `Tersedia`, `Dipesan`, `Dibatalkan`.
+   * Jadwal yang sudah dipilih mahasiswa tidak dapat diubah/dihapus (`409 Conflict`).
+2. **Konsultasi Perwalian:**
+   * Mahasiswa **hanya** boleh memilih jadwal milik **dosen walinya sendiri** (`400 Bad Request`).
+   * Satu slot jadwal hanya dapat digunakan oleh satu mahasiswa; pengajuan kedua pada jadwal yang sama ditolak `409 Conflict`.
+   * Kombinasi `(MahasiswaId, JadwalKonsultasiId)` dilindungi *unique index* pada database.
+   * **Perpindahan Status yang Diperbolehkan:**
+     * `Diajukan` &rarr; `Disetujui`
+     * `Diajukan` &rarr; `Ditolak` *(wajib mengisi `AlasanPenolakan`)*
+     * `Diajukan` &rarr; `Dibatalkan`
+     * `Disetujui` &rarr; `Selesai` *(wajib mengisi `CatatanDosen`)*
+     * `Disetujui` &rarr; `Dibatalkan`
+     * Status `Selesai`, `Ditolak`, dan `Dibatalkan` bersifat **final**.
+3. **Geolocation Check-in:**
+   * Hanya muncul dan diizinkan untuk konsultasi berstatus `Disetujui`, metode `TatapMuka`, dan belum check-in.
+   * Validasi backend: Latitude `[-90, 90]`, Longitude `[-180, 180]`, Akurasi `> 0`, check-in maksimal **1 kali** (`409 Conflict` jika duplikat), hanya pada **hari konsultasi**, dan dalam rentang **30 menit sebelum hingga 60 menit sesudah jam mulai**.
 
 ---
 
-## 📡 Dokumentasi Spesifikasi REST API Endpoint
+## 📡 Spesifikasi REST API Endpoint
 
-### 1. Endpoint Dosen (`/api/dosen`)
-| Metode | Endpoint | Fungsi | Status Sukses | Respons Error |
-| :--- | :--- | :--- | :--- | :--- |
-| **GET** | `/api/dosen` | Mengambil seluruh data dosen | `200 OK` | - |
-| **GET** | `/api/dosen/{id}` | Mengambil detail dosen berdasarkan ID | `200 OK` | `404 Not Found` |
-| **POST** | `/api/dosen` | Menambahkan dosen baru | `201 Created` | `400 Bad Request` / `409 Conflict` (NIDN Duplikat) |
-| **PUT** | `/api/dosen/{id}` | Memperbarui data dosen | `200 OK` | `400 Bad Request` / `404 Not Found` / `409 Conflict` |
-| **DELETE** | `/api/dosen/{id}` | Menghapus dosen jika tidak punya mahasiswa | `204 No Content` | `404 Not Found` / `409 Conflict` (Masih Jadi Wali) |
+### 1. Endpoint UTS (Dipertahankan)
+* `GET/POST /api/dosen`, `GET/PUT/DELETE /api/dosen/{id}`
+* `GET/POST /api/mahasiswa`, `GET/PUT/DELETE /api/mahasiswa/{id}`
 
-### 2. Endpoint Mahasiswa (`/api/mahasiswa`)
-| Metode | Endpoint | Fungsi | Status Sukses | Respons Error |
-| :--- | :--- | :--- | :--- | :--- |
-| **GET** | `/api/mahasiswa` | Mengambil seluruh mahasiswa + Dosen Wali | `200 OK` | - |
-| **GET** | `/api/mahasiswa/{id}` | Mengambil detail mahasiswa | `200 OK` | `404 Not Found` |
-| **POST** | `/api/mahasiswa` | Menambahkan mahasiswa baru | `201 Created` | `400 Bad Request` / `409 Conflict` (NIM Duplikat) |
-| **PUT** | `/api/mahasiswa/{id}` | Memperbarui mahasiswa & Dosen Wali | `204 No Content` | `400 Bad Request` / `404 Not Found` / `409 Conflict` |
-| **DELETE** | `/api/mahasiswa/{id}` | Menghapus mahasiswa | `204 No Content` | `404 Not Found` |
+### 2. Endpoint Jadwal Konsultasi (Bagian 6.1)
+| Metode | Endpoint | Fungsi |
+| :--- | :--- | :--- |
+| **GET** | `/api/jadwal-konsultasi` | Mengambil seluruh jadwal |
+| **GET** | `/api/jadwal-konsultasi/{id}` | Mengambil detail jadwal |
+| **GET** | `/api/dosen/{dosenId}/jadwal-konsultasi` | Mengambil jadwal milik dosen |
+| **GET** | `/api/dosen/{dosenId}/jadwal-konsultasi/tersedia` | Mengambil jadwal tersedia untuk dipilih mahasiswa |
+| **POST** | `/api/jadwal-konsultasi` | Membuat jadwal baru |
+| **PUT** | `/api/jadwal-konsultasi/{id}` | Memperbarui jadwal yang belum dipesan |
+| **DELETE** | `/api/jadwal-konsultasi/{id}` | Menghapus jadwal yang belum memiliki konsultasi |
 
-### 3. Contoh Request dan Response JSON (Sesuai Spesifikasi UTS)
+### 3. Endpoint Konsultasi & Check-in (Bagian 6.2)
+| Metode | Endpoint | Fungsi |
+| :--- | :--- | :--- |
+| **GET** | `/api/konsultasi/{id}` | Mengambil detail konsultasi |
+| **GET** | `/api/mahasiswa/{mahasiswaId}/konsultasi` | Mengambil riwayat konsultasi mahasiswa |
+| **GET** | `/api/dosen/{dosenId}/konsultasi` | Mengambil permohonan mahasiswa bimbingan dosen |
+| **POST** | `/api/konsultasi` | Mengajukan konsultasi baru |
+| **PUT** | `/api/konsultasi/{id}` | Mengubah topik & deskripsi sebelum disetujui |
+| **PUT** | `/api/konsultasi/{id}/setujui` | Menyetujui konsultasi (`Diajukan` &rarr; `Disetujui`) |
+| **PUT** | `/api/konsultasi/{id}/tolak` | Menolak konsultasi disertai `alasanPenolakan` |
+| **PUT** | `/api/konsultasi/{id}/selesaikan` | Menyimpan `catatanDosen` & menyelesaikan sesi |
+| **PUT** | `/api/konsultasi/{id}/batalkan` | Membatalkan konsultasi yang belum final |
+| **POST** | `/api/konsultasi/{id}/check-in` | Mengirim waktu dan koordinat GPS check-in |
 
-#### a. POST `/api/dosen` (Tambah Dosen)
-* **Request Header:** `Content-Type: application/json`
+#### Contoh Payload `POST /api/konsultasi`
 ```json
 {
-  "nidn": "0512345678",
-  "namaDosen": "Dr. Anita Wijaya",
-  "email": "anita@kampus.ac.id",
-  "prodi": "Sistem Informasi"
+  "jadwalKonsultasiId": 1,
+  "mahasiswaId": 1,
+  "topik": "Rencana pengambilan mata kuliah semester depan",
+  "deskripsi": "Diskusi mata kuliah pilihan dan jumlah SKS."
 }
 ```
 
-#### b. POST `/api/mahasiswa` (Tambah Mahasiswa)
-* **Request Header:** `Content-Type: application/json`
+#### Contoh Payload `POST /api/konsultasi/{id}/check-in`
 ```json
 {
-  "nim": "72230001",
-  "namaMahasiswa": "Budi Santoso",
-  "email": "budi@student.kampus.ac.id",
-  "angkatan": 2023,
-  "dosenId": 1
+  "waktuCheckIn": "2026-12-13T09:55:00+07:00",
+  "latitude": -7.7829,
+  "longitude": 110.3671,
+  "akurasiLokasi": 18.5
 }
 ```
 
-#### c. GET `/api/mahasiswa` (Response Daftar Mahasiswa)
-* **Status:** `200 OK`
-```json
-[
-  {
-    "mahasiswaId": 1,
-    "nim": "72230001",
-    "namaMahasiswa": "Budi Santoso",
-    "email": "budi@student.kampus.ac.id",
-    "angkatan": 2023,
-    "dosenId": 1,
-    "namaDosenWali": "Dr. Anita Wijaya"
-  }
-]
-```
+---
+
+## 💾 Fitur Offline Storage & Sinkronisasi (Bonus)
+
+1. **`Preferences.Default`:** Menyimpan identitas pengguna aktif (`ActiveUserType`, `ActiveDosenId`, `ActiveMahasiswaId`), waktu sinkronisasi terakhir (`LastSyncTime`), dan status simulasi offline.
+2. **SQLite Lokal (`academic_local.db`):**
+   * `CacheStore`: Menyimpan cache daftar dosen, mahasiswa, jadwal dosen wali, serta riwayat & detail konsultasi.
+   * `DraftKonsultasis`: Menyimpan draft pengajuan konsultasi secara persisten (tetap ada setelah aplikasi ditutup).
+   * `SyncQueue`: Menyimpan antrean pengiriman tertunda (`LocalId`, `EntityType`, `EntityId`, `Operation`, `PayloadJson`, `CreatedAt`, `SyncStatus`, `RetryCount`, `LastError`).
+3. **Alur Sinkronisasi:** Saat offline, pengguna tetap bisa melihat cache terakhir dengan banner peringatan, menulis/mengedit draft, serta menyimpan hasil GPS check-in sebagai `Pending`. Saat online kembali, pengguna dapat menekan **Sinkronkan Sekarang** di halaman `/sinkronisasi` untuk mengirim pending item (`Pending` &rarr; `Synced` atau `Failed` dengan tombol *Coba Lagi*).
 
 ---
 
-## 🛠️ Prasyarat Sistem & Dependensi
+## 💻 Langkah Menjalankan & Menguji Proyek
 
-* **IDE:** Visual Studio 2022 (v17.12+) / Visual Studio 2026 dengan Workload:
-  * `.NET MAUI Development` (Multi-platform App UI)
-  * `ASP.NET and web development`
-* **SDK:** `.NET 10.0 SDK` (Target Runtime Solution).
-* **Package NuGet Backend (`AcademicApi`):**
-  * `Microsoft.EntityFrameworkCore.Sqlite` (v10.0.12)
-  * `Microsoft.EntityFrameworkCore.Tools` (v10.0.12)
-  * `Swashbuckle.AspNetCore` (v10.3.0 - Swagger OpenAPI)
-* **Package NuGet Unit Testing (`AcademicApi.Tests`):**
-  * `xunit` (v2.9.3)
-  * `Microsoft.EntityFrameworkCore.InMemory` (v10.0.12)
+### 1. Prasyarat
+* `.NET 10.0 SDK` dengan workload `.NET MAUI` dan `ASP.NET Core`.
+* Visual Studio 2022/2026 atau CLI (`dotnet`).
+* Android Emulator (untuk pengujian Android, Base URL otomatis `http://10.0.2.2:5057/`) atau Windows Desktop (`http://localhost:5057/`).
 
----
-
-## ⚙️ Konfigurasi Connection String & Base Address
-
-### 1. Backend (`AcademicApi/appsettings.json`)
-```json
-{
-  "ConnectionStrings": {
-    "DefaultConnection": "Data Source=academic.db"
-  }
-}
-```
-
-### 2. Frontend (`AcademicHybridApp/MauiProgram.cs`)
-```csharp
-// Base URL dikonfigurasi ke Port 5057
-string apiBaseUrl = "http://localhost:5057/";
-
-if (DeviceInfo.Platform == DevicePlatform.Android)
-{
-    apiBaseUrl = "http://10.0.2.2:5057/"; // IP localhost emulator Android
-}
-
-builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
-```
-
----
-
-## 💻 Langkah-Langkah Menjalankan Proyek
-
-### 1. Kloning Repositori Git
-Buka terminal atau Git Bash pada komputer Anda dan lakukan kloning repositori:
-```bash
-git clone https://github.com/Jhonhil/AcademicApp_72230670.git
-cd AcademicApp_72230670/AcademicApp
-```
-
----
-
-### 2. Mempersiapkan Database & Migrasi (EF Core)
-Aplikasi telah menyertakan berkas basis data SQLite bawaan (`academic.db`). Namun, apabila Anda ingin me-reset database atau menerapkan migrasi pada database kosong:
+### 2. Migrasi Database (EF Core)
 ```powershell
-# 1. Pastikan dotnet-ef tools terinstal (opsional jika belum pernah diinstal)
-dotnet tool install --global dotnet-ef
-
-# 2. Terapkan migrasi ke SQLite
 dotnet ef database update --project AcademicApi
 ```
-> **Catatan:** Saat backend API dijalankan pertama kali, kode `db.Database.Migrate()` pada `Program.cs` juga secara otomatis akan memvalidasi skema tabel dan mengisi data awal (*seed data*: 3 dosen & 5 mahasiswa).
+*(Saat backend pertama kali berjalan, `db.Database.Migrate()` di `Program.cs` otomatis menerapkan migrasi dan mengisi 3 Dosen, 5 Mahasiswa, serta 4 contoh Jadwal Konsultasi mendatang).*
 
----
-
-### 3. Menjalankan Aplikasi
-
-#### 🔹 Cara 1: Menggunakan Visual Studio 2022 / 2026 (Direkomendasikan)
-1. Buka berkas solusi `AcademicApp.slnx` di Visual Studio.
-2. Di panel **Solution Explorer**, klik kanan pada nama Solution **AcademicApp** &rarr; pilih **Configure Startup Projects...**
-3. Pilih opsi **Multiple startup projects**:
-   * Set **AcademicApi** ke aksi **Start**
-   * Set **AcademicHybridApp** ke aksi **Start**
-4. Klik **Apply** lalu **OK**.
-5. Tekan tombol **F5** (atau klik tombol **Start**).
-6. Browser Swagger UI (`http://localhost:5057/swagger`) dan Aplikasi Desktop Blazor Hybrid (.NET MAUI Windows) akan terbuka serta terhubung secara otomatis.
-
-#### 🔹 Cara 2: Menggunakan Terminal / PowerShell (CLI)
-Buka 2 jendela terminal / PowerShell terpisah di dalam direktori `AcademicApp`:
-
-* **Terminal 1 — Menjalankan Backend Web API:**
+### 3. Menjalankan Backend & Frontend
+* **Terminal 1 (Backend Web API):**
   ```powershell
   dotnet run --project AcademicApi
   ```
-  *API akan aktif mendengarkan request di `http://localhost:5057`.*  
-  *Dokumentasi Swagger UI interaktif dapat diakses melalui browser di: `http://localhost:5057/swagger`.*
-
-* **Terminal 2 — Menjalankan Frontend Blazor Hybrid:**
+  *Swagger UI:* `http://localhost:5057/swagger`
+* **Terminal 2 (Frontend Blazor Hybrid Windows):**
   ```powershell
   dotnet run --project AcademicHybridApp -f net10.0-windows10.0.19041.0
   ```
-  *(Parameter `-f net10.0-windows10.0.19041.0` secara eksplisit memilih target platform Windows desktop).*
+* **Atau di Visual Studio:** Buka `AcademicApp.slnx`, atur **Multiple Startup Projects** untuk `AcademicApi` dan `AcademicHybridApp`, lalu tekan **F5** (pilih target Windows Machine atau Android Emulator).
 
----
-
-### 4. Menjalankan Pengujian Unit Otomatis (Unit Testing)
-Untuk memverifikasi fungsionalitas logika bisnis backend, aturan proteksi dosen wali, pencegahan NIDN/NIM duplikat, dan validasi data secara otomatis:
+### 4. Menjalankan Unit Test Otomatis
 ```powershell
-dotnet test
+dotnet test AcademicApi.Tests/AcademicApi.Tests.csproj
 ```
-*Hasil pengujian yang diharapkan: Seluruh 8 test case lulus 100% (`Passed: 8, Failed: 0`).*
+*Hasil yang diharapkan: 22 dari 22 test case lulus (`Passed: 22, Failed: 0`), mencakup regression UTS dan seluruh aturan bisnis UAS.*
 
 ---
 
-## 📋 Hasil Skenario Pengujian Minimum (Test Cases)
+## 📋 Ringkasan Skenario Pengujian (T01–T26)
 
-| ID | Skenario Pengujian | Hasil Yang Diharapkan | Status |
+| ID | Skenario | Hasil yang Diharapkan | Status |
 | :---: | :--- | :--- | :---: |
-| **T01** | Menambah dosen dengan seluruh data valid. | Data tersimpan di SQLite dan muncul pada tabel daftar dosen. | ✅ PASS |
-| **T02** | Menambah dosen dengan email tidak valid. | Form menolak submit dan pesan error validasi tampil di bawah field. | ✅ PASS |
-| **T03** | Menambah dosen dengan NIDN yang sama. | API merespons `409 Conflict` dan pesan peringatan duplikasi tampil. | ✅ PASS |
-| **T04** | Menambah mahasiswa dan memilih dosen wali. | Data tersimpan dengan relasi FK `DosenId` yang sesuai. | ✅ PASS |
-| **T05** | Mengubah dosen wali mahasiswa. | Dropdown diperbarui, daftar mahasiswa menampilkan nama dosen wali baru. | ✅ PASS |
-| **T06** | Menghapus mahasiswa. | Data terhapus dari daftar UI dan tabel SQLite. | ✅ PASS |
-| **T07** | Menghapus dosen yang masih menjadi wali. | API menolak delete (`409 Conflict`) & pesan peringatan muncul di Blazor. | ✅ PASS |
-| **T08** | Mengakses ID yang tidak tersedia. | API mengembalikan status `404 Not Found`. | ✅ PASS |
-| **T09** | API tidak aktif saat frontend dibuka. | UI menampilkan alert kegagalan koneksi tanpa crash/berhenti tidak terkontrol. | ✅ PASS |
+| **T01–T09** | Regression testing CRUD Dosen & Mahasiswa (UTS) | Seluruh operasi CRUD, validasi, FK wali, & 409/404 berjalan normal | ✅ PASS |
+| **T10** | Dosen membuat jadwal valid | Jadwal tersimpan & tampil sebagai `Tersedia` | ✅ PASS |
+| **T11** | Jam selesai sebelum jam mulai | Penyimpanan ditolak (`400 Bad Request`) | ✅ PASS |
+| **T12** | Mahasiswa melihat jadwal dosen wali | Hanya jadwal tersedia milik dosen wali yang tampil | ✅ PASS |
+| **T13** | Mahasiswa memilih jadwal tersedia | Konsultasi dibuat dengan status `Diajukan` | ✅ PASS |
+| **T14** | Dua mahasiswa memilih jadwal sama | Permintaan kedua ditolak `409 Conflict` | ✅ PASS |
+| **T15** | Dosen menyetujui konsultasi | Status berubah menjadi `Disetujui` | ✅ PASS |
+| **T16** | Dosen menolak tanpa alasan | Request ditolak validasi (`400 Bad Request`) | ✅ PASS |
+| **T17** | Dosen menyelesaikan konsultasi | Catatan dosen tersimpan & status `Selesai` | ✅ PASS |
+| **T18** | Permission lokasi diberikan | Koordinat GPS (lat, lon, akurasi) diperoleh via MAUI Geolocation | ✅ SIAP UJI PERANGKAT |
+| **T19** | Permission lokasi ditolak | Pesan informatif tampil; aplikasi tetap berjalan | ✅ SIAP UJI PERANGKAT |
+| **T20** | Check-in dilakukan dua kali | Check-in kedua ditolak (`409 Conflict`) | ✅ PASS |
+| **T21** | Aplikasi dibuka tanpa koneksi | Cache lokal tampil dengan indikator Mode Offline | ✅ IMPLEMENTED |
+| **T22** | Membuat draft saat offline | Draft tersimpan di SQLite lokal & tetap ada setelah restart | ✅ IMPLEMENTED |
+| **T23** | Check-in gagal dikirim karena offline | Data check-in otomatis masuk `SyncQueue` berstatus `Pending` | ✅ IMPLEMENTED |
+| **T24** | Koneksi kembali dan sinkronisasi | Item pending dikirim ke API; status berubah menjadi `Synced` | ✅ IMPLEMENTED |
+| **T25** | Cache belum pernah dibuat | Pesan informatif bahwa data offline belum tersedia + tombol Coba Lagi | ✅ IMPLEMENTED |
+| **T26** | API mengembalikan validasi gagal | Pesan error API ditampilkan ramah melalui `ApiErrorHelper` | ✅ IMPLEMENTED |
 
 ---
 
 ## 🤖 Sumber & Alat Bantu Utama
 
-1. **Dokumentasi Microsoft Learn:**
-   * [ASP.NET Core Web API Endpoints & Swagger](https://learn.microsoft.com/en-us/aspnet/core/web-api/)
-   * [.NET MAUI Blazor Hybrid App Development](https://learn.microsoft.com/en-us/dotnet/maui/blazor/)
-   * [Entity Framework Core SQLite Provider](https://learn.microsoft.com/en-us/ef/core/providers/sqlite/)
-2. **AI Tooling (Gemini AI):** Digunakan sebagai alat bantu konsultasi arsitektur DTO, pembuatan template validasi DataAnnotations, serta penyusunan struktur dokumentasi `README.md`.
-
----
-
-### 🌟 Fitur Bonus yang Diterapkan (+10 Poin)
-1. **Dashboard Ringkas (+2 Poin):** Menampilkan statistik total Dosen & Mahasiswa secara *real-time* di halaman utama `Home.razor`.
-2. **Pencarian Mahasiswa (+3 Poin):** Fitur *Search Bar* instan berdasarkan NIM atau Nama Mahasiswa pada `MahasiswaList.razor`.
-3. **Sorting / Pengurutan (+2 Poin):** Klik kolom tabel untuk mengurutkan data (*Ascending/Descending*) secara interaktif.
-4. **Unit Test Backend (+3 Poin):** Menggunakan `xUnit` & `EF Core In-Memory` pada proyek `AcademicApi.Tests` (8 skenario pengujian komprehensif untuk `DosenController` dan `MahasiswaController`, 100% lulus).
-
----
-
-## 📦 Berkas yang Dikumpulkan (Deliverables)
-
-Berdasarkan ketentuan resmi pada lembar tugas UTS (Halaman 7):
-
-| No | Deliverable | Isi Minimum | Status & Keterangan |
-| :-: | :--- | :--- | :--- |
-| **1** | **Source Code** | Solution backend dan frontend, tanpa folder `bin` dan `obj`. | ✅ Lengkap di repositori (`.gitignore` aktif mengecualikan bin/obj). |
-| **2** | **Database** | EF Core migration dan basis data SQLite. | ✅ Folder `AcademicApi/Migrations/` & berkas `academic.db`. |
-| **3** | **README.md** | Prasyarat, connection string, panduan menjalankan, dan data uji. | ✅ Lengkap terdokumentasi pada berkas ini. |
-| **4** | **Dokumentasi PDF/DOCX** | Deskripsi aplikasi, arsitektur, model data, endpoint, screenshot Swagger & screenshot aplikasi. | 📄 Disusun sebagai laporan dokumen pengumpulan tugas. |
-| **5** | **Video Demo** | Durasi 3–5 menit memperlihatkan CRUD dosen, mahasiswa, validasi, & relasi wali. | 🎥 Disiapkan untuk demonstrasi pengujian. |
-| **6** | **Tautan Repositori** | Repositori Git dengan commit yang menunjukkan progres pengerjaan. | ✅ [AcademicApp_72230670 (GitHub)](https://github.com/Jhonhil/AcademicApp_72230670) |
-
----
-
-## ✅ Checklist Sebelum Pengumpulan
-
-- [x] Backend dapat build dan berjalan tanpa error.
-- [x] Swagger UI menampilkan seluruh endpoint CRUD Dosen dan Mahasiswa.
-- [x] EF Core Code-First Migration (`Migrations/`) dan Database SQLite (`academic.db`) terintegrasi lengkap dengan seed data awal.
-- [x] Frontend terhubung ke Base URL API yang tepat (`http://localhost:5057/` / `http://10.0.2.2:5057/`).
-- [x] CRUD Dosen dan Mahasiswa telah diuji dan berfungsi.
-- [x] Dropdown pilihan Dosen Wali pada form mahasiswa diperoleh dinamis dari API Dosen.
-- [x] Proteksi hapus dosen yang masih bertugas sebagai Dosen Wali berfungsi (`409 Conflict`).
-- [x] Dialog konfirmasi sebelum operasi hapus data telah diterapkan pada Dosen dan Mahasiswa.
-- [x] Validasi input (client-side & server-side) serta notifikasi/alert status berhasil & gagal telah diterapkan.
-- [x] Unit tests xUnit otomatis lulus 100% (8 test cases).
-- [x] Folder `bin` dan `obj` tidak ikut terunggah ke repositori Git (`.gitignore` aktif).
-- [x] Dokumen `README.md` dan tautan repositori sudah lengkap.
+1. **Dokumentasi Resmi Microsoft Learn:**
+   * [ASP.NET Core Web API & Swagger](https://learn.microsoft.com/en-us/aspnet/core/web-api/)
+   * [.NET MAUI Blazor Hybrid & MAUI Essentials (Geolocation, Permissions, Connectivity, Preferences)](https://learn.microsoft.com/en-us/dotnet/maui/)
+   * [Entity Framework Core SQLite & Microsoft.Data.Sqlite](https://learn.microsoft.com/en-us/ef/core/providers/sqlite/)
+2. **AI Tooling (Antigravity / Gemini AI):** Digunakan sebagai alat bantu pengembangan modul lanjutan perwalian, validasi bisnis, integrasi Geolocation & SQLite offline storage, pengujian unit, serta pembaruan dokumentasi `README.md`.

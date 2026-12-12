@@ -9,6 +9,8 @@ namespace AcademicApi.Data
 
         public DbSet<Dosen> Dosens => Set<Dosen>();
         public DbSet<Mahasiswa> Mahasiswas => Set<Mahasiswa>();
+        public DbSet<JadwalKonsultasi> JadwalKonsultasis => Set<JadwalKonsultasi>();
+        public DbSet<Konsultasi> Konsultasis => Set<Konsultasi>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -21,6 +23,31 @@ namespace AcademicApi.Data
 
             modelBuilder.Entity<Mahasiswa>()
                 .HasIndex(m => m.Nim)
+                .IsUnique();
+
+            // Relasi JadwalKonsultasi -> Dosen (1-to-N)
+            modelBuilder.Entity<JadwalKonsultasi>()
+                .HasOne(j => j.Dosen)
+                .WithMany(d => d.DaftarJadwalKonsultasi)
+                .HasForeignKey(j => j.DosenId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Relasi Konsultasi -> JadwalKonsultasi & Mahasiswa
+            modelBuilder.Entity<Konsultasi>()
+                .HasOne(k => k.JadwalKonsultasi)
+                .WithMany(j => j.DaftarKonsultasi)
+                .HasForeignKey(k => k.JadwalKonsultasiId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Konsultasi>()
+                .HasOne(k => k.Mahasiswa)
+                .WithMany(m => m.DaftarKonsultasi)
+                .HasForeignKey(k => k.MahasiswaId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Unique constraint kombinasi Mahasiswa dan Jadwal pada Konsultasi (Spesifikasi Bagian 5)
+            modelBuilder.Entity<Konsultasi>()
+                .HasIndex(k => new { k.MahasiswaId, k.JadwalKonsultasiId })
                 .IsUnique();
 
             // Seed Data Awal

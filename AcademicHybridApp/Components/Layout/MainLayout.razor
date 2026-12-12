@@ -1,4 +1,7 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject AppStateService AppState
+@inject NavigationManager Nav
 
 <div class="page">
     <div class="sidebar">
@@ -6,12 +9,55 @@
     </div>
 
     <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+        <div class="top-row px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge @(AppState.IsOnline ? "bg-success" : "bg-danger")">
+                    @(AppState.IsOnline ? "🟢 Online" : "🔴 Offline")
+                </span>
+                @if (AppState.LastSyncTime.HasValue)
+                {
+                    <span class="small text-muted d-none d-md-inline">
+                        Sync: @AppState.LastSyncTime.Value.ToString("dd MMM HH:mm")
+                    </span>
+                }
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+                <span class="small fw-semibold text-dark">
+                    @GetRoleIcon(AppState.Session.UserType) @AppState.Session.DisplayName
+                </span>
+                <button class="btn btn-outline-primary btn-sm py-0 px-2" @onclick='() => Nav.NavigateTo("/pilih-pengguna")'>
+                    Ganti Peran
+                </button>
+            </div>
         </div>
 
-        <article class="content px-4">
+        <article class="content px-4 pb-4">
             @Body
         </article>
     </main>
 </div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        AppState.OnStateChanged += OnAppStateChanged;
+    }
+
+    private void OnAppStateChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        AppState.OnStateChanged -= OnAppStateChanged;
+    }
+
+    private static string GetRoleIcon(string role) => role switch
+    {
+        "Mahasiswa" => "🎓",
+        "Dosen" => "👨‍🏫",
+        _ => "🏛️"
+    };
+}

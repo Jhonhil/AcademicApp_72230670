@@ -128,6 +128,12 @@ namespace AcademicApi.Controllers
                 return Conflict(new { message = "Gagal menghapus! Dosen ini masih terdaftar sebagai dosen wali untuk beberapa mahasiswa." });
             }
 
+            bool memilikiJadwal = await _context.JadwalKonsultasis.AnyAsync(j => j.DosenId == id);
+            if (memilikiJadwal)
+            {
+                return Conflict(new { message = "Gagal menghapus! Dosen ini masih memiliki jadwal konsultasi terdaftar." });
+            }
+
             _context.Dosens.Remove(dosen);
             await _context.SaveChangesAsync();
             return NoContent();

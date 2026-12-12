@@ -1,0 +1,241 @@
+@page "/mahasiswa/ajukan"
+@page "/mahasiswa/ajukan/{JadwalId:int}"
+@inject AppStateService AppState
+@inject JadwalKonsultasiService JadwalService
+@inject KonsultasiService KonsultasiService
+@inject LocalDatabaseService LocalDb
+@inject SyncService SyncService
+@inject NavigationManager Nav
+
+<div class="container py-2">
+    <h3 class="mb-3">📝 Ajukan Konsultasi Perwalian</h3>
+
+    @if (AppState.Session.UserType != "Mahasiswa" || AppState.Session.ActiveMahasiswaId <= 0)
+    {
+        <div class="alert alert-warning">
+            Silakan masuk sebagai Mahasiswa terlebih dahulu pada halaman <a href="pilih-pengguna">Pilih Pengguna</a>.
+        </div>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(alertMessage))
+        {
+            <div class="alert @alertCss alert-dismissible fade show" role="alert">
+                @alertMessage
+                <button type="button" class="btn-close" @onclick="() => alertMessage = null"></button>
+            </div>
+        }
+
+        @if (!AppState.IsOnline)
+        {
+            <div class="alert alert-warning">
+                🔴 <strong>Mode Offline aktif.</strong> Anda tetap dapat menulis topik & deskripsi lalu menyimpannya sebagai <strong>Draft Offline</strong> atau memasukkannya ke antrean sinkronisasi.
+            </div>
+        }
+
+        @if (isLoading)
+        {
+            <div class="d-flex align-items-center my-4">
+                <strong>Memuat jadwal tersedia...</strong>
+                <div class="spinner-border ms-auto text-primary" role="status"></div>
+            </div>
+        }
+        else
+        {
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <EditForm Model="form" OnValidSubmit="SubmitPengajuanAsync">
+                        <DataAnnotationsValidator />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Jadwal Konsultasi Dosen Wali (@AppState.Session.MahasiswaDosenWaliNama)</label>
+                            <InputSelect class="form-select" @bind-Value="form.JadwalKonsultasiId">
+                                <option value="0">-- Pilih Slot Jadwal Tersedia --</option>
+                                @foreach (var j in availableJadwal)
+                                {
+                                    <option value="@j.JadwalKonsultasiId">
+                                        @j.Tanggal.ToString("dd MMM yyyy") | @j.RentangJam | @UiHelper.FormatMetode(j.Metode) — @j.Lokasi
+                                    </option>
+                                }
+                            </InputSelect>
+                            <ValidationMessage For="() => form.JadwalKonsultasiId" />
+                            @if (!availableJadwal.Any())
+                            {
+                                <div class="form-text text-danger">
+                                    Belum ada jadwal tersedia yang dimuat. Anda masih dapat menyimpan teks topik & deskripsi sebagai Draft Offline.
+                                </div>
+                            }
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Topik Konsultasi <small class="text-muted">(maks. 150 karakter)</small></label>
+                            <InputText class="form-control" @bind-Value="form.Topik" placeholder="Contoh: Rencana pengambilan mata kuliah semester depan" />
+                            <ValidationMessage For="() => form.Topik" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Deskripsi Permasalahan <small class="text-muted">(maks. 1.000 karakter)</small></label>
+                            <InputTextArea class="form-control" rows="4" @bind-Value="form.Deskripsi"
+                                           placeholder="Jelaskan detail pertanyaan atau permasalahan akademik yang ingin didiskusikan..." />
+                            <ValidationMessage For="() => form.Deskripsi" />
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="submit" class="btn btn-success" disabled="@(isSubmitting || !AppState.IsOnline)">
+                                @if (isSubmitting)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-1"></span>
+                                    <span>Mengirim...</span>
+                                }
+                                else
+                                {
+                                    <span>📤 Kirim Permohonan</span>
+                                }
+                            </button>
+
+                            <button type="button" class="btn btn-outline-warning" @onclick="SaveAsDraftAsync" disabled="@isSubmitting">
+                                💾 Simpan Draft Offline
+                            </button>
+
+                            @if (!AppState.IsOnline && form.JadwalKonsultasiId > 0)
+                            {
+                                <button type="button" class="btn btn-outline-primary" @onclick="SaveAndQueueSyncAsync" disabled="@isSubmitting">
+                                    ⏳ Simpan & Antrekan Sinkronisasi
+                                </button>
+                            }
+
+                            <button type="button" class="btn btn-secondary" @onclick='() => Nav.NavigateTo("/mahasiswa/jadwal")' disabled="@isSubmitting">
+                                Kembali
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int? JadwalId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "draftId")]
+    public int? DraftId { get; set; }
+
+    private KonsultasiFormModel form = new();
+    private List<JadwalKonsultasiModel> availableJadwal = new();
+    private bool isLoading = true;
+    private bool isSubmitting;
+    private string? alertMessage;
+    private string alertCss = "alert-info";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AppState.Session.UserType != "Mahasiswa" || AppState.Session.ActiveMahasiswaId <= 0)
+        {
+            isLoading = false;
+            return;
+        }
+
+        form.MahasiswaId = AppState.Session.ActiveMahasiswaId;
+        if (JadwalId.HasValue)
+        {
+            form.JadwalKonsultasiId = JadwalId.Value;
+        }
+
+        var jRes = await JadwalService.GetTersediaByDosenAsync(AppState.Session.MahasiswaDosenWaliId);
+        availableJadwal = jRes.Data;
+
+        if (jRes.FromCache && !string.IsNullOrEmpty(jRes.ErrorMessage))
+        {
+            alertMessage = jRes.ErrorMessage;
+            alertCss = "alert-warning";
+        }
+
+        if (DraftId.HasValue)
+        {
+            var draft = await LocalDb.GetDraftByIdAsync(DraftId.Value);
+            if (draft != null && draft.MahasiswaId == AppState.Session.ActiveMahasiswaId)
+            {
+                form.Topik = draft.Topik;
+                form.Deskripsi = draft.Deskripsi;
+                if (draft.JadwalKonsultasiId.HasValue && form.JadwalKonsultasiId <= 0)
+                {
+                    form.JadwalKonsultasiId = draft.JadwalKonsultasiId.Value;
+                }
+            }
+        }
+
+        isLoading = false;
+    }
+
+    private async Task SubmitPengajuanAsync()
+    {
+        if (isSubmitting) return;
+        isSubmitting = true;
+        alertMessage = null;
+
+        form.MahasiswaId = AppState.Session.ActiveMahasiswaId;
+        var res = await KonsultasiService.CreateAsync(form);
+        isSubmitting = false;
+
+        if (res.Success)
+        {
+            if (DraftId.HasValue)
+            {
+                await LocalDb.DeleteDraftAsync(DraftId.Value);
+            }
+            Nav.NavigateTo($"/mahasiswa/konsultasi?msg={Uri.EscapeDataString(res.Message)}");
+        }
+        else if (res.IsNetworkFailure)
+        {
+            alertMessage = res.Message;
+            alertCss = "alert-warning";
+        }
+        else
+        {
+            alertMessage = res.Message;
+            alertCss = "alert-danger";
+        }
+    }
+
+    private async Task SaveAsDraftAsync()
+    {
+        if (string.IsNullOrWhiteSpace(form.Topik) || string.IsNullOrWhiteSpace(form.Deskripsi))
+        {
+            alertMessage = "Topik dan deskripsi wajib diisi untuk menyimpan draft offline.";
+            alertCss = "alert-warning";
+            return;
+        }
+
+        var selectedSlot = availableJadwal.FirstOrDefault(j => j.JadwalKonsultasiId == form.JadwalKonsultasiId);
+        var draft = new DraftKonsultasiModel
+        {
+            LocalId = DraftId ?? 0,
+            MahasiswaId = AppState.Session.ActiveMahasiswaId,
+            JadwalKonsultasiId = form.JadwalKonsultasiId > 0 ? form.JadwalKonsultasiId : null,
+            JadwalLabel = selectedSlot != null ? $"{selectedSlot.Tanggal:dd MMM yyyy} ({selectedSlot.RentangJam})" : null,
+            Topik = form.Topik,
+            Deskripsi = form.Deskripsi
+        };
+
+        var savedId = await LocalDb.SaveDraftAsync(draft);
+        DraftId = savedId;
+
+        alertMessage = "Draft konsultasi berhasil disimpan secara lokal (SQLite). Draft tidak akan hilang meskipun aplikasi ditutup.";
+        alertCss = "alert-success";
+    }
+
+    private async Task SaveAndQueueSyncAsync()
+    {
+        await SaveAsDraftAsync();
+        if (!DraftId.HasValue || form.JadwalKonsultasiId <= 0) return;
+
+        var draft = await LocalDb.GetDraftByIdAsync(DraftId.Value);
+        if (draft == null) return;
+
+        var qRes = await SyncService.QueueDraftPengajuanAsync(draft);
+        alertMessage = qRes.Message;
+        alertCss = qRes.Enqueued ? "alert-success" : "alert-warning";
+    }
+}

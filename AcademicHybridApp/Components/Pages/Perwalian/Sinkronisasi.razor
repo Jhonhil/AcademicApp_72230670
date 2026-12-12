@@ -1,0 +1,270 @@
+@page "/sinkronisasi"
+@implements IDisposable
+@inject AppStateService AppState
+@inject LocalDatabaseService LocalDb
+@inject SyncService SyncService
+@inject IJSRuntime JSRuntime
+
+<div class="container py-2">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h3 class="mb-0">🔄 Sinkronisasi & Status Offline</h3>
+            <small class="text-muted">Kelola antrean data tertunda (Check-in & Draft Pengajuan) serta cache SQLite lokal.</small>
+        </div>
+        <span class="badge @(AppState.IsOnline ? "bg-success" : "bg-danger") fs-6">
+            @(AppState.IsOnline ? "🟢 Online" : "🔴 Mode Offline")
+        </span>
+    </div>
+
+    @if (!string.IsNullOrEmpty(alertMessage))
+    {
+        <div class="alert @alertCss alert-dismissible fade show">
+            @alertMessage
+            <button type="button" class="btn-close" @onclick="() => alertMessage = null"></button>
+        </div>
+    }
+
+    <!-- Panel Status Koneksi & Kontrol -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="small text-muted">Waktu Sinkronisasi Terakhir</div>
+                    <h5 class="fw-bold mt-1 mb-0">
+                        @(AppState.LastSyncTime.HasValue ? AppState.LastSyncTime.Value.ToString("dd MMM yyyy HH:mm:ss") : "Belum pernah")
+                    </h5>
+                    <div class="small text-muted mt-1">Entri cache tersimpan: <strong>@cacheCount</strong></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="small text-muted">Status Antrean Sinkronisasi</div>
+                    <div class="d-flex gap-3 mt-2">
+                        <div><span class="badge bg-warning text-dark">Pending: @pendingCount</span></div>
+                        <div><span class="badge bg-danger">Failed: @failedCount</span></div>
+                        <div><span class="badge bg-success">Synced: @syncedCount</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100 border-secondary">
+                <div class="card-body">
+                    <div class="small text-muted mb-2">Pengujian Offline (Mode Demo)</div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="simOfflineSwitch"
+                               checked="@AppState.IsSimulatedOffline"
+                               @onchange="ToggleSimulatedOffline" />
+                        <label class="form-check-label small" for="simOfflineSwitch">
+                            Simulasikan Mode Offline
+                        </label>
+                    </div>
+                    <div class="small text-muted mt-1">
+                        Koneksi perangkat: <strong>@(AppState.HasNetworkAccess ? "Terhubung" : "Terputus")</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tombol Aksi Utama -->
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        <button class="btn btn-primary" @onclick="SyncNowAsync" disabled="@(isSyncing || !AppState.HasNetworkAccess || AppState.IsSimulatedOffline)">
+            @if (isSyncing)
+            {
+                <span class="spinner-border spinner-border-sm me-1"></span>
+                <span>Menyinkronkan...</span>
+            }
+            else
+            {
+                <span>🔄 Sinkronkan Sekarang</span>
+            }
+        </button>
+
+        <button class="btn btn-outline-secondary" @onclick="LoadQueueAsync" disabled="@isSyncing">
+            Muat Ulang Daftar
+        </button>
+
+        @if (syncedCount > 0)
+        {
+            <button class="btn btn-outline-danger ms-auto" @onclick="ClearSyncedAsync" disabled="@isSyncing">
+                Bersihkan Item Synced
+            </button>
+        }
+    </div>
+
+    <!-- Tabel Antrean Sinkronisasi -->
+    <div class="card shadow-sm">
+        <div class="card-header bg-white fw-bold">📦 Antrean Sinkronisasi Lokal (SQLite)</div>
+        <div class="card-body p-0">
+            @if (isLoading)
+            {
+                <div class="p-4 text-center">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
+            }
+            else if (!queueItems.Any())
+            {
+                <div class="p-4 text-center text-muted">
+                    Tidak ada item dalam antrean sinkronisasi lokal.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>ID</th>
+                                <th>Entitas</th>
+                                <th>Operasi</th>
+                                <th>Dibuat</th>
+                                <th>Status</th>
+                                <th>Retry</th>
+                                <th>Keterangan / Error</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in queueItems)
+                            {
+                                <tr>
+                                    <td>#@item.LocalId</td>
+                                    <td>
+                                        <strong>@item.EntityType</strong>
+                                        <div class="small text-muted">EntityId: @item.EntityId</div>
+                                    </td>
+                                    <td><code>@item.Operation</code></td>
+                                    <td class="small">@item.CreatedAt.ToString("dd MMM HH:mm:ss")</td>
+                                    <td>
+                                        <span class="badge @UiHelper.GetSyncStatusBadge(item.SyncStatus)">
+                                            @item.SyncStatus
+                                        </span>
+                                    </td>
+                                    <td>@item.RetryCount</td>
+                                    <td class="small text-danger" style="max-width: 240px;">
+                                        @(string.IsNullOrWhiteSpace(item.LastError) ? "-" : item.LastError)
+                                    </td>
+                                    <td>
+                                        <div class="d-flex gap-1">
+                                            @if (item.SyncStatus is "Pending" or "Failed")
+                                            {
+                                                <button class="btn btn-sm btn-outline-primary"
+                                                        disabled="@(isSyncing || AppState.IsSimulatedOffline || !AppState.HasNetworkAccess)"
+                                                        @onclick="() => RetryItemAsync(item.LocalId)">
+                                                    Coba Lagi
+                                                </button>
+                                            }
+                                            <button class="btn btn-sm btn-outline-danger"
+                                                    disabled="@isSyncing"
+                                                    @onclick="() => DeleteItemAsync(item)">
+                                                Hapus
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<SyncQueueItem> queueItems = new();
+    private int cacheCount;
+    private bool isLoading = true;
+    private bool isSyncing;
+    private string? alertMessage;
+    private string alertCss = "alert-info";
+
+    private int pendingCount => queueItems.Count(x => x.SyncStatus == "Pending");
+    private int failedCount => queueItems.Count(x => x.SyncStatus == "Failed");
+    private int syncedCount => queueItems.Count(x => x.SyncStatus == "Synced");
+
+    protected override async Task OnInitializedAsync()
+    {
+        AppState.OnStateChanged += OnStateChanged;
+        await LoadQueueAsync();
+    }
+
+    private void OnStateChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        AppState.OnStateChanged -= OnStateChanged;
+    }
+
+    private async Task LoadQueueAsync()
+    {
+        isLoading = true;
+        queueItems = await LocalDb.GetSyncQueueAsync();
+        cacheCount = await LocalDb.GetCacheEntryCountAsync();
+        isLoading = false;
+    }
+
+    private void ToggleSimulatedOffline(ChangeEventArgs e)
+    {
+        bool val = e.Value is bool b && b;
+        AppState.SetSimulatedOffline(val);
+        alertMessage = val
+            ? "Simulasi Mode Offline diaktifkan. Halaman akan menggunakan cache lokal dan menyimpan aksi ke antrean."
+            : "Simulasi Mode Offline dimatikan. Tekan 'Sinkronkan Sekarang' untuk mengirim data tertunda.";
+        alertCss = val ? "alert-warning" : "alert-info";
+    }
+
+    private async Task SyncNowAsync()
+    {
+        if (isSyncing) return;
+        isSyncing = true;
+        alertMessage = null;
+
+        var summary = await SyncService.SyncAllAsync();
+        isSyncing = false;
+
+        alertMessage = summary.Message;
+        alertCss = summary.Failed > 0
+            ? "alert-warning"
+            : (summary.Succeeded > 0 || summary.CacheRefreshed ? "alert-success" : "alert-danger");
+
+        await LoadQueueAsync();
+    }
+
+    private async Task RetryItemAsync(int localId)
+    {
+        if (isSyncing) return;
+        isSyncing = true;
+
+        var res = await SyncService.RetrySingleItemAsync(localId);
+        isSyncing = false;
+
+        alertMessage = res.Message;
+        alertCss = res.Success ? "alert-success" : "alert-danger";
+        await LoadQueueAsync();
+    }
+
+    private async Task DeleteItemAsync(SyncQueueItem item)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm",
+            $"Hapus item antrean #{item.LocalId} ({item.EntityType}) dari penyimpanan lokal?");
+        if (!confirmed) return;
+
+        await LocalDb.DeleteSyncItemAsync(item.LocalId);
+        await LoadQueueAsync();
+    }
+
+    private async Task ClearSyncedAsync()
+    {
+        await LocalDb.ClearSyncedItemsAsync();
+        alertMessage = "Item berstatus Synced berhasil dibersihkan.";
+        alertCss = "alert-info";
+        await LoadQueueAsync();
+    }
+}

@@ -1,15 +1,57 @@
 ﻿@page "/"
 @inject DosenService DosenService
 @inject MahasiswaService MahasiswaService
+@inject AppStateService AppState
+@inject LocalDatabaseService LocalDb
 @inject NavigationManager Nav
 
-<div class="container mt-3">
+<div class="container mt-2">
     <div class="p-4 mb-4 bg-light rounded-3 border">
-        <h1 class="display-6 fw-bold text-primary">🏫 Dashboard Akademik</h1>
-        <p class="col-md-10 fs-5 text-muted">
-            Selamat datang di Sistem Informasi Akademik Sederhana. Kelola data Dosen Wali dan Mahasiswa bimbingan dengan mudah dan efisien.
-        </p>
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div>
+                <h1 class="display-6 fw-bold text-primary mb-2">🏫 Sistem Perwalian & Akademik Mobile</h1>
+                <p class="fs-6 text-muted mb-2">
+                    Kelola data Dosen Wali & Mahasiswa (UTS) serta modul Konsultasi Perwalian, Jadwal, Geolocation Check-in, dan Offline Storage (UAS).
+                </p>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <button class="btn btn-primary btn-sm" @onclick='() => Nav.NavigateTo("/pilih-pengguna")'>
+                        👤 Pilih Pengguna / Mode Demo
+                    </button>
+                    @if (AppState.Session.UserType == "Mahasiswa")
+                    {
+                        <button class="btn btn-success btn-sm" @onclick='() => Nav.NavigateTo("/mahasiswa/dashboard")'>
+                            🎓 Buka Dashboard Mahasiswa
+                        </button>
+                    }
+                    else if (AppState.Session.UserType == "Dosen")
+                    {
+                        <button class="btn btn-info btn-sm text-dark" @onclick='() => Nav.NavigateTo("/dosen/dashboard")'>
+                            👨‍🏫 Buka Dashboard Dosen
+                        </button>
+                    }
+                    <button class="btn btn-outline-secondary btn-sm" @onclick='() => Nav.NavigateTo("/sinkronisasi")'>
+                        🔄 Sinkronisasi (@pendingSyncCount pending)
+                    </button>
+                </div>
+            </div>
+            <div class="text-end">
+                <span class="badge @(AppState.IsOnline ? "bg-success" : "bg-danger") fs-6">
+                    @(AppState.IsOnline ? "🟢 Online" : "🔴 Mode Offline")
+                </span>
+                <div class="small text-muted mt-1">
+                    Peran aktif: <strong>@AppState.Session.DisplayName</strong>
+                </div>
+            </div>
+        </div>
     </div>
+
+    @if (!string.IsNullOrEmpty(noticeMessage))
+    {
+        <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span>@noticeMessage</span>
+            <button class="btn btn-sm btn-outline-dark" @onclick="LoadStatsAsync">Coba Lagi</button>
+        </div>
+    }
 
     @if (isLoading)
     {
@@ -67,25 +109,34 @@
 @code {
     private int totalDosen = 0;
     private int totalMahasiswa = 0;
+    private int pendingSyncCount = 0;
     private bool isLoading = true;
+    private string? noticeMessage;
 
     protected override async Task OnInitializedAsync()
     {
-        try
-        {
-            var listDosen = await DosenService.GetAllAsync();
-            var listMahasiswa = await MahasiswaService.GetAllAsync();
+        await LoadStatsAsync();
+    }
 
-            totalDosen = listDosen.Count;
-            totalMahasiswa = listMahasiswa.Count;
-        }
-        catch
+    private async Task LoadStatsAsync()
+    {
+        isLoading = true;
+        noticeMessage = null;
+
+        var dRes = await DosenService.GetAllWithCacheAsync();
+        var mRes = await MahasiswaService.GetAllWithCacheAsync();
+
+        totalDosen = dRes.Data.Count;
+        totalMahasiswa = mRes.Data.Count;
+        pendingSyncCount = await LocalDb.GetPendingSyncCountAsync();
+
+        if (dRes.FromCache || mRes.FromCache)
         {
-            // Jika API offline, default tetap 0
+            noticeMessage = (dRes.HasCacheData || mRes.HasCacheData)
+                ? "Menampilkan statistik dari cache lokal (data mungkin bukan versi terbaru)."
+                : "Tidak dapat terhubung ke API dan data cache offline belum tersedia.";
         }
-        finally
-        {
-            isLoading = false;
-        }
+
+        isLoading = false;
     }
 }

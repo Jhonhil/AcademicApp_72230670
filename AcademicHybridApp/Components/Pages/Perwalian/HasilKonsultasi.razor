@@ -1,0 +1,132 @@
+@page "/dosen/hasil/{Id:int}"
+@inject AppStateService AppState
+@inject KonsultasiService KonsultasiService
+@inject NavigationManager Nav
+
+<div class="container py-2">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3 class="mb-0">📝 Hasil & Penyelesaian Konsultasi #@Id</h3>
+        <button class="btn btn-outline-secondary btn-sm" @onclick='() => Nav.NavigateTo($"/dosen/permohonan/{Id}")'>
+            &larr; Kembali
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(alertMessage))
+    {
+        <div class="alert @alertCss">@alertMessage</div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="d-flex align-items-center my-4">
+            <strong>Memuat data konsultasi...</strong>
+            <div class="spinner-border ms-auto text-primary" role="status"></div>
+        </div>
+    }
+    else if (detail == null)
+    {
+        <div class="alert alert-danger">Data konsultasi tidak ditemukan.</div>
+    }
+    else
+    {
+        <div class="card shadow-sm mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                    <div>
+                        <h5 class="mb-1">@detail.NamaMahasiswa (@detail.NimMahasiswa)</h5>
+                        <div class="fw-semibold text-primary">@detail.Topik</div>
+                        <div class="small text-muted">📆 @detail.Tanggal.ToString("dd MMM yyyy") • 🕒 @detail.RentangJam • @UiHelper.FormatMetode(detail.Metode)</div>
+                    </div>
+                    <span class="badge @UiHelper.GetStatusKonsultasiBadge(detail.StatusKonsultasi) fs-6">
+                        @detail.StatusKonsultasi
+                    </span>
+                </div>
+                <p class="mt-2 mb-0 small text-muted" style="white-space: pre-wrap;">@detail.Deskripsi</p>
+            </div>
+        </div>
+
+        @if (detail.StatusKonsultasi != "Disetujui")
+        {
+            <div class="alert alert-warning">
+                Hanya konsultasi berstatus <strong>Disetujui</strong> yang dapat diselesaikan. Status saat ini: <strong>@detail.StatusKonsultasi</strong>.
+            </div>
+        }
+        else
+        {
+            <div class="card shadow-sm border-success">
+                <div class="card-header bg-success text-white fw-bold">✅ Catatan Hasil Konsultasi Dosen</div>
+                <div class="card-body">
+                    <EditForm Model="form" OnValidSubmit="SelesaikanAsync">
+                        <DataAnnotationsValidator />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Catatan / Rekomendasi Hasil Perwalian <span class="text-danger">*</span></label>
+                            <InputTextArea class="form-control" rows="5" @bind-Value="form.CatatanDosen"
+                                           placeholder="Tuliskan ringkasan diskusi, rekomendasi mata kuliah, target IPK, atau tindak lanjut mahasiswa..." />
+                            <ValidationMessage For="() => form.CatatanDosen" />
+                        </div>
+
+                        <button type="submit" class="btn btn-success me-2" disabled="@(isSubmitting || !AppState.IsOnline)">
+                            @if (isSubmitting)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1"></span>
+                                <span>Menyimpan...</span>
+                            }
+                            else
+                            {
+                                <span>✅ Simpan Catatan & Selesaikan Sesi</span>
+                            }
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick='() => Nav.NavigateTo($"/dosen/permohonan/{Id}")' disabled="@isSubmitting">
+                            Batal
+                        </button>
+                    </EditForm>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private KonsultasiModel? detail;
+    private KonsultasiSelesaikanRequest form = new();
+    private bool isLoading = true;
+    private bool isSubmitting;
+    private string? alertMessage;
+    private string alertCss = "alert-danger";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var res = await KonsultasiService.GetByIdAsync(Id);
+        detail = res.Data;
+        if (!res.IsSuccess)
+        {
+            alertMessage = res.ErrorMessage;
+        }
+        isLoading = false;
+    }
+
+    private async Task SelesaikanAsync()
+    {
+        if (isSubmitting) return;
+        isSubmitting = true;
+        alertMessage = null;
+        form.DosenId = AppState.Session.ActiveDosenId;
+
+        var res = await KonsultasiService.SelesaikanAsync(Id, form);
+        isSubmitting = false;
+
+        if (res.Success)
+        {
+            Nav.NavigateTo($"/dosen/permohonan?msg={Uri.EscapeDataString(res.Message)}");
+        }
+        else
+        {
+            alertMessage = res.Message;
+            alertCss = "alert-danger";
+        }
+    }
+}

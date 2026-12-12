@@ -1,0 +1,145 @@
+@page "/mahasiswa/jadwal"
+@inject AppStateService AppState
+@inject JadwalKonsultasiService JadwalService
+@inject NavigationManager Nav
+
+<div class="container py-2">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h3 class="mb-0">📅 Pilih Jadwal Dosen Wali</h3>
+            <small class="text-muted">Hanya menampilkan jadwal tersedia milik dosen wali: <strong>@AppState.Session.MahasiswaDosenWaliNama</strong></small>
+        </div>
+        <button class="btn btn-outline-primary btn-sm" @onclick="LoadJadwalAsync" disabled="@isLoading">
+            🔄 Refresh Jadwal
+        </button>
+    </div>
+
+    @if (AppState.Session.UserType != "Mahasiswa" || AppState.Session.MahasiswaDosenWaliId <= 0)
+    {
+        <div class="alert alert-warning">
+            Silakan masuk sebagai Mahasiswa terlebih dahulu pada halaman <a href="pilih-pengguna">Pilih Pengguna</a>.
+        </div>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(noticeMessage))
+        {
+            <div class="alert @(isError ? "alert-danger" : "alert-warning") d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    @noticeMessage
+                    @if (cacheUpdatedAt.HasValue && !isError)
+                    {
+                        <div class="small text-muted">Terakhir diunduh: @cacheUpdatedAt.Value.ToString("dd MMM yyyy HH:mm")</div>
+                    }
+                </div>
+                <button class="btn btn-sm btn-outline-dark" @onclick="LoadJadwalAsync">Coba Lagi</button>
+            </div>
+        }
+
+        @if (isLoading)
+        {
+            <div class="d-flex align-items-center my-4">
+                <strong>Memuat jadwal tersedia milik dosen wali...</strong>
+                <div class="spinner-border ms-auto text-primary" role="status"></div>
+            </div>
+        }
+        else if (!jadwalList.Any())
+        {
+            <div class="card border-0 bg-light p-4 text-center">
+                <p class="mb-2 text-muted">
+                    @(isError
+                        ? "Data jadwal offline belum tersedia."
+                        : "Belum ada slot jadwal konsultasi yang tersedia dari dosen wali Anda saat ini.")
+                </p>
+                <div>
+                    <button class="btn btn-outline-success btn-sm" @onclick='() => Nav.NavigateTo("/mahasiswa/draft")'>
+                        📝 Buat Draft Offline
+                    </button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="row g-3">
+                @foreach (var item in jadwalList)
+                {
+                    <div class="col-md-6">
+                        <div class="card h-100 shadow-sm border-start border-4 border-success">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <h5 class="card-title mb-0">@item.TanggalFormatted</h5>
+                                    <span class="badge @UiHelper.GetStatusJadwalBadge(item.StatusJadwal)">@item.StatusJadwal</span>
+                                </div>
+                                <div class="mb-2">
+                                    <span class="fw-semibold">🕒 @item.RentangJam</span>
+                                    <span class="badge @UiHelper.GetMetodeBadge(item.Metode) ms-2">@UiHelper.FormatMetode(item.Metode)</span>
+                                </div>
+                                <div class="small text-muted mb-1">
+                                    👨‍🏫 <strong>@item.NamaDosen</strong>
+                                </div>
+                                <div class="small text-muted mb-1">
+                                    📍 @item.Lokasi
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(item.Keterangan))
+                                {
+                                    <div class="small text-secondary fst-italic mt-2">
+                                        "@item.Keterangan"
+                                    </div>
+                                }
+                            </div>
+                            <div class="card-footer bg-transparent border-top-0">
+                                <button class="btn btn-success btn-sm w-100"
+                                        @onclick='() => Nav.NavigateTo($"/mahasiswa/ajukan/{item.JadwalKonsultasiId}")'>
+                                    Pilih Jadwal & Ajukan Konsultasi &rarr;
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private List<JadwalKonsultasiModel> jadwalList = new();
+    private bool isLoading = true;
+    private string? noticeMessage;
+    private bool isError;
+    private DateTime? cacheUpdatedAt;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AppState.Session.UserType == "Mahasiswa" && AppState.Session.MahasiswaDosenWaliId > 0)
+        {
+            await LoadJadwalAsync();
+        }
+        else
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadJadwalAsync()
+    {
+        isLoading = true;
+        noticeMessage = null;
+        isError = false;
+
+        var res = await JadwalService.GetTersediaByDosenAsync(AppState.Session.MahasiswaDosenWaliId);
+        jadwalList = res.Data;
+        cacheUpdatedAt = res.CacheUpdatedAt;
+
+        if (!res.IsSuccess)
+        {
+            isError = true;
+            noticeMessage = res.ErrorMessage;
+        }
+        else if (res.FromCache)
+        {
+            noticeMessage = res.ErrorMessage;
+        }
+
+        isLoading = false;
+    }
+}

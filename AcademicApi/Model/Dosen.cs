@@ -26,5 +26,8 @@ namespace AcademicApi.Models
 
         // Relasi 1-to-N: Dosen bisa menjadi wali dari banyak mahasiswa
         public ICollection<Mahasiswa> DaftarMahasiswa { get; set; } = new List<Mahasiswa>();
+
+        // Relasi 1-to-N: Dosen bisa memiliki banyak jadwal konsultasi
+        public ICollection<JadwalKonsultasi> DaftarJadwalKonsultasi { get; set; } = new List<JadwalKonsultasi>();
     }
 }

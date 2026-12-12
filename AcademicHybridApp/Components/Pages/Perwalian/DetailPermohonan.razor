@@ -1,0 +1,240 @@
+@page "/dosen/permohonan/{Id:int}"
+@inject AppStateService AppState
+@inject KonsultasiService KonsultasiService
+@inject NavigationManager Nav
+@inject IJSRuntime JSRuntime
+
+<div class="container py-2">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3 class="mb-0">📄 Detail Permohonan Konsultasi #@Id</h3>
+        <button class="btn btn-outline-secondary btn-sm" @onclick='() => Nav.NavigateTo("/dosen/permohonan")'>
+            &larr; Kembali
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(alertMessage))
+    {
+        <div class="alert @alertCss alert-dismissible fade show">
+            @alertMessage
+            <button type="button" class="btn-close" @onclick="() => alertMessage = null"></button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="d-flex align-items-center my-4">
+            <strong>Memuat detail permohonan...</strong>
+            <div class="spinner-border ms-auto text-primary" role="status"></div>
+        </div>
+    }
+    else if (detail == null)
+    {
+        <div class="alert alert-danger">
+            Detail permohonan tidak ditemukan.
+            <button class="btn btn-sm btn-outline-danger ms-2" @onclick="LoadDetailAsync">Coba Lagi</button>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm mb-3">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h5 class="mb-0">@detail.NamaMahasiswa (@detail.NimMahasiswa)</h5>
+                    <small class="text-muted">@detail.EmailMahasiswa • Angkatan @detail.AngkatanMahasiswa</small>
+                </div>
+                <span class="badge @UiHelper.GetStatusKonsultasiBadge(detail.StatusKonsultasi) fs-6">
+                    @detail.StatusKonsultasi
+                </span>
+            </div>
+            <div class="card-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="small text-muted">Jadwal Konsultasi</div>
+                        <div class="fw-semibold">📆 @detail.Tanggal.ToString("dddd, dd MMM yyyy") • 🕒 @detail.RentangJam</div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="small text-muted">Metode & Lokasi</div>
+                        <div>
+                            <span class="badge @UiHelper.GetMetodeBadge(detail.Metode)">@UiHelper.FormatMetode(detail.Metode)</span>
+                            <span class="ms-2">@detail.Lokasi</span>
+                        </div>
+                    </div>
+                </div>
+
+                <hr />
+                <h6>Topik</h6>
+                <p class="fw-semibold">@detail.Topik</p>
+
+                <h6>Deskripsi Permasalahan</h6>
+                <p style="white-space: pre-wrap;">@detail.Deskripsi</p>
+
+                @if (detail.WaktuCheckIn.HasValue)
+                {
+                    <div class="alert alert-info">
+                        <strong>📍 Mahasiswa Telah Check-in</strong><br />
+                        Waktu: @detail.WaktuCheckIn.Value.ToString("dd MMM yyyy HH:mm:ss")<br />
+                        Koordinat: Lat @detail.LatitudeCheckIn?.ToString("F6"), Lon @detail.LongitudeCheckIn?.ToString("F6")
+                        @if (detail.AkurasiLokasi.HasValue)
+                        {
+                            <span> (±@detail.AkurasiLokasi.Value.ToString("F1") m)</span>
+                        }
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(detail.AlasanPenolakan))
+                {
+                    <div class="alert alert-danger mb-0">
+                        <strong>Alasan Penolakan:</strong> @detail.AlasanPenolakan
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(detail.CatatanDosen))
+                {
+                    <div class="alert alert-success mb-0">
+                        <strong>Catatan Hasil Konsultasi:</strong>
+                        <div style="white-space: pre-wrap;">@detail.CatatanDosen</div>
+                    </div>
+                }
+            </div>
+
+            <div class="card-footer bg-white d-flex flex-wrap gap-2">
+                @if (detail.StatusKonsultasi == "Diajukan")
+                {
+                    <button class="btn btn-success" @onclick="SetujuiAsync" disabled="@(isSubmitting || !AppState.IsOnline)">
+                        @(isSubmitting ? "Memproses..." : "✅ Setujui Permohonan")
+                    </button>
+                    <button class="btn btn-outline-danger" @onclick="() => showRejectForm = !showRejectForm" disabled="@(isSubmitting || !AppState.IsOnline)">
+                        ❌ Tolak Permohonan
+                    </button>
+                }
+                else if (detail.StatusKonsultasi == "Disetujui")
+                {
+                    <button class="btn btn-success" @onclick='() => Nav.NavigateTo($"/dosen/hasil/{detail.KonsultasiId}")'>
+                        📝 Isi Catatan & Selesaikan
+                    </button>
+                    <button class="btn btn-outline-danger ms-auto" @onclick="BatalkanAsync" disabled="@(isSubmitting || !AppState.IsOnline)">
+                        Batalkan Sesi
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (showRejectForm && detail.StatusKonsultasi == "Diajukan")
+        {
+            <div class="card border-danger shadow-sm">
+                <div class="card-header bg-danger text-white fw-bold">❌ Form Penolakan Permohonan</div>
+                <div class="card-body">
+                    <EditForm Model="rejectForm" OnValidSubmit="TolakAsync">
+                        <DataAnnotationsValidator />
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Alasan Penolakan <span class="text-danger">*</span></label>
+                            <InputTextArea class="form-control" rows="3" @bind-Value="rejectForm.AlasanPenolakan"
+                                           placeholder="Jelaskan alasan penolakan (misal: jadwal bentrok dengan rapat fakultas, silakan pilih slot lain)." />
+                            <ValidationMessage For="() => rejectForm.AlasanPenolakan" />
+                        </div>
+                        <button type="submit" class="btn btn-danger me-2" disabled="@isSubmitting">
+                            @(isSubmitting ? "Mengirim..." : "Konfirmasi Tolak")
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick="() => showRejectForm = false">Batal</button>
+                    </EditForm>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private KonsultasiModel? detail;
+    private KonsultasiTolakRequest rejectForm = new();
+    private bool isLoading = true;
+    private bool showRejectForm;
+    private bool isSubmitting;
+    private string? alertMessage;
+    private string alertCss = "alert-info";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDetailAsync();
+    }
+
+    private async Task LoadDetailAsync()
+    {
+        isLoading = true;
+        var res = await KonsultasiService.GetByIdAsync(Id);
+        detail = res.Data;
+
+        if (!res.IsSuccess)
+        {
+            alertMessage = res.ErrorMessage;
+            alertCss = "alert-danger";
+        }
+        else if (res.FromCache)
+        {
+            alertMessage = res.ErrorMessage;
+            alertCss = "alert-warning";
+        }
+
+        isLoading = false;
+    }
+
+    private async Task SetujuiAsync()
+    {
+        if (isSubmitting) return;
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Setujui permohonan konsultasi ini?");
+        if (!confirmed) return;
+
+        isSubmitting = true;
+        var res = await KonsultasiService.SetujuiAsync(Id, AppState.Session.ActiveDosenId);
+        isSubmitting = false;
+
+        alertMessage = res.Message;
+        alertCss = res.Success ? "alert-success" : "alert-danger";
+
+        if (res.Success)
+        {
+            showRejectForm = false;
+            await LoadDetailAsync();
+        }
+    }
+
+    private async Task TolakAsync()
+    {
+        if (isSubmitting) return;
+        isSubmitting = true;
+        rejectForm.DosenId = AppState.Session.ActiveDosenId;
+
+        var res = await KonsultasiService.TolakAsync(Id, rejectForm);
+        isSubmitting = false;
+
+        alertMessage = res.Message;
+        alertCss = res.Success ? "alert-success" : "alert-danger";
+
+        if (res.Success)
+        {
+            showRejectForm = false;
+            await LoadDetailAsync();
+        }
+    }
+
+    private async Task BatalkanAsync()
+    {
+        if (isSubmitting) return;
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Batalkan konsultasi yang sudah disetujui ini?");
+        if (!confirmed) return;
+
+        isSubmitting = true;
+        var res = await KonsultasiService.BatalkanAsync(Id, dosenId: AppState.Session.ActiveDosenId);
+        isSubmitting = false;
+
+        alertMessage = res.Message;
+        alertCss = res.Success ? "alert-success" : "alert-danger";
+
+        if (res.Success)
+        {
+            await LoadDetailAsync();
+        }
+    }
+}

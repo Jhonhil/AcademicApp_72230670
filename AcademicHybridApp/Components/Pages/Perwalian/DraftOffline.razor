@@ -1,0 +1,249 @@
+@page "/mahasiswa/draft"
+@inject AppStateService AppState
+@inject LocalDatabaseService LocalDb
+@inject JadwalKonsultasiService JadwalService
+@inject SyncService SyncService
+@inject NavigationManager Nav
+@inject IJSRuntime JSRuntime
+
+<div class="container py-2">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h3 class="mb-0">💾 Draft Konsultasi Offline</h3>
+            <small class="text-muted">Draft disimpan permanen pada SQLite lokal perangkat dan tetap ada meskipun aplikasi ditutup.</small>
+        </div>
+        <button class="btn btn-primary btn-sm" @onclick="ToggleNewForm">
+            @(showForm ? "Tutup Form" : "+ Buat Draft Baru")
+        </button>
+    </div>
+
+    @if (AppState.Session.UserType != "Mahasiswa" || AppState.Session.ActiveMahasiswaId <= 0)
+    {
+        <div class="alert alert-warning">
+            Silakan masuk sebagai Mahasiswa terlebih dahulu pada halaman <a href="pilih-pengguna">Pilih Pengguna</a>.
+        </div>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(alertMessage))
+        {
+            <div class="alert @alertCss alert-dismissible fade show">
+                @alertMessage
+                <button type="button" class="btn-close" @onclick="() => alertMessage = null"></button>
+            </div>
+        }
+
+        @if (showForm)
+        {
+            <div class="card shadow-sm border-warning mb-4">
+                <div class="card-header bg-warning bg-opacity-25 fw-bold">
+                    @(editDraft.LocalId > 0 ? $"✏️ Edit Draft #{editDraft.LocalId}" : "📝 Tambah Draft Konsultasi Offline")
+                </div>
+                <div class="card-body">
+                    <EditForm Model="editDraft" OnValidSubmit="SaveDraftAsync">
+                        <DataAnnotationsValidator />
+
+                        <div class="mb-3">
+                            <label class="form-label">Jadwal (Opsional dari cache/API)</label>
+                            <select class="form-select" @bind="selectedJadwalIdText">
+                                <option value="">-- Pilih nanti saat online --</option>
+                                @foreach (var j in cachedJadwal)
+                                {
+                                    <option value="@j.JadwalKonsultasiId">
+                                        @j.Tanggal.ToString("dd MMM yyyy") | @j.RentangJam | @UiHelper.FormatMetode(j.Metode)
+                                    </option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Topik Konsultasi</label>
+                            <InputText class="form-control" @bind-Value="editDraft.Topik" placeholder="Masukkan topik konsultasi..." />
+                            <ValidationMessage For="() => editDraft.Topik" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Deskripsi Permasalahan</label>
+                            <InputTextArea class="form-control" rows="4" @bind-Value="editDraft.Deskripsi" placeholder="Tuliskan detail permasalahan..." />
+                            <ValidationMessage For="() => editDraft.Deskripsi" />
+                        </div>
+
+                        <button type="submit" class="btn btn-warning me-2" disabled="@isSaving">
+                            @(isSaving ? "Menyimpan..." : "💾 Simpan ke SQLite Lokal")
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick="CancelForm">Batal</button>
+                    </EditForm>
+                </div>
+            </div>
+        }
+
+        @if (isLoading)
+        {
+            <div class="d-flex align-items-center my-4">
+                <strong>Memuat draft dari SQLite lokal...</strong>
+                <div class="spinner-border ms-auto text-warning" role="status"></div>
+            </div>
+        }
+        else if (!drafts.Any())
+        {
+            <div class="alert alert-light border text-center py-4">
+                <p class="text-muted mb-2">Belum ada draft konsultasi yang tersimpan di perangkat ini.</p>
+                <button class="btn btn-warning btn-sm" @onclick="ToggleNewForm">Buat Draft Pertama</button>
+            </div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-3">
+                @foreach (var d in drafts)
+                {
+                    <div class="card shadow-sm border-start border-4 border-warning">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                                <div>
+                                    <h5 class="mb-1">@d.Topik</h5>
+                                    <div class="small text-muted">
+                                        Diperbarui: @d.UpdatedAt.ToString("dd MMM yyyy HH:mm")
+                                        @if (!string.IsNullOrEmpty(d.JadwalLabel))
+                                        {
+                                            <span class="ms-2 badge bg-light text-dark border">📅 @d.JadwalLabel</span>
+                                        }
+                                    </div>
+                                </div>
+                                <span class="badge bg-warning text-dark">Draft Lokal #@d.LocalId</span>
+                            </div>
+                            <p class="mt-2 mb-0 small" style="white-space: pre-wrap;">@d.Deskripsi</p>
+                        </div>
+                        <div class="card-footer bg-white d-flex flex-wrap gap-2">
+                            <button class="btn btn-success btn-sm"
+                                    @onclick='() => Nav.NavigateTo($"/mahasiswa/ajukan?draftId={d.LocalId}")'>
+                                📤 Lanjutkan & Ajukan
+                            </button>
+                            @if (d.JadwalKonsultasiId.HasValue)
+                            {
+                                <button class="btn btn-outline-primary btn-sm" @onclick="() => QueueDraftAsync(d)">
+                                    ⏳ Antrekan Sinkronisasi
+                                </button>
+                            }
+                            <button class="btn btn-outline-warning btn-sm" @onclick="() => EditDraft(d)">
+                                ✏️ Edit
+                            </button>
+                            <button class="btn btn-outline-danger btn-sm ms-auto" @onclick="() => DeleteDraftAsync(d)">
+                                🗑️ Hapus
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private List<DraftKonsultasiModel> drafts = new();
+    private List<JadwalKonsultasiModel> cachedJadwal = new();
+    private DraftKonsultasiModel editDraft = new();
+    private string selectedJadwalIdText = string.Empty;
+    private bool showForm;
+    private bool isLoading = true;
+    private bool isSaving;
+    private string? alertMessage;
+    private string alertCss = "alert-info";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AppState.Session.UserType == "Mahasiswa" && AppState.Session.ActiveMahasiswaId > 0)
+        {
+            await LoadDraftsAsync();
+            if (AppState.Session.MahasiswaDosenWaliId > 0)
+            {
+                var jRes = await JadwalService.GetTersediaByDosenAsync(AppState.Session.MahasiswaDosenWaliId);
+                cachedJadwal = jRes.Data;
+            }
+        }
+        else
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadDraftsAsync()
+    {
+        isLoading = true;
+        drafts = await LocalDb.GetDraftsAsync(AppState.Session.ActiveMahasiswaId);
+        isLoading = false;
+    }
+
+    private void ToggleNewForm()
+    {
+        showForm = !showForm;
+        if (showForm)
+        {
+            editDraft = new DraftKonsultasiModel { MahasiswaId = AppState.Session.ActiveMahasiswaId };
+            selectedJadwalIdText = string.Empty;
+        }
+    }
+
+    private void EditDraft(DraftKonsultasiModel item)
+    {
+        editDraft = new DraftKonsultasiModel
+        {
+            LocalId = item.LocalId,
+            MahasiswaId = item.MahasiswaId,
+            JadwalKonsultasiId = item.JadwalKonsultasiId,
+            JadwalLabel = item.JadwalLabel,
+            Topik = item.Topik,
+            Deskripsi = item.Deskripsi
+        };
+        selectedJadwalIdText = item.JadwalKonsultasiId?.ToString() ?? string.Empty;
+        showForm = true;
+    }
+
+    private void CancelForm()
+    {
+        showForm = false;
+        editDraft = new();
+    }
+
+    private async Task SaveDraftAsync()
+    {
+        isSaving = true;
+        editDraft.MahasiswaId = AppState.Session.ActiveMahasiswaId;
+        if (int.TryParse(selectedJadwalIdText, out var jId) && jId > 0)
+        {
+            editDraft.JadwalKonsultasiId = jId;
+            var slot = cachedJadwal.FirstOrDefault(x => x.JadwalKonsultasiId == jId);
+            editDraft.JadwalLabel = slot != null ? $"{slot.Tanggal:dd MMM yyyy} ({slot.RentangJam})" : $"Jadwal #{jId}";
+        }
+        else
+        {
+            editDraft.JadwalKonsultasiId = null;
+            editDraft.JadwalLabel = null;
+        }
+
+        await LocalDb.SaveDraftAsync(editDraft);
+        isSaving = false;
+        showForm = false;
+
+        alertMessage = "Draft konsultasi berhasil disimpan di SQLite lokal.";
+        alertCss = "alert-success";
+        await LoadDraftsAsync();
+    }
+
+    private async Task QueueDraftAsync(DraftKonsultasiModel d)
+    {
+        var res = await SyncService.QueueDraftPengajuanAsync(d);
+        alertMessage = res.Message;
+        alertCss = res.Enqueued ? "alert-success" : "alert-warning";
+    }
+
+    private async Task DeleteDraftAsync(DraftKonsultasiModel d)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Hapus draft '{d.Topik}' dari penyimpanan lokal?");
+        if (!confirmed) return;
+
+        await LocalDb.DeleteDraftAsync(d.LocalId);
+        alertMessage = "Draft lokal telah dihapus.";
+        alertCss = "alert-info";
+        await LoadDraftsAsync();
+    }
+}
